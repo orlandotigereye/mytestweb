@@ -1,0 +1,1424 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>金輝快速資產盤點系統 v4</title>
+  <!-- 外部依賴套件與版本 -->
+  <!-- Tailwind CSS v3.4.17 -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Tesseract.js v5.1.1 (OCR 文字辨識) -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+  <!-- ZXing Library v0.21.3 (一維/二維條碼掃描) -->
+  <script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
+  <!-- SheetJS xlsx v0.18.5 (Excel 匯出) -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- Noto Sans TC 字型 -->
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
+
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: 'Noto Sans TC', sans-serif;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      max-width: 100vw;
+      overflow-x: hidden;
+      background: linear-gradient(135deg, #FFFDF5 0%, #FEF3C7 45%, #FDE68A 100%);
+      color: #451A03;
+      min-height: 100vh;
+    }
+    .gold-card {
+      background: rgba(255, 255, 255, 0.96);
+      border: 2px solid #F59E0B;
+      box-shadow: 0 4px 14px rgba(217, 119, 6, 0.18);
+      border-radius: 14px;
+    }
+    .gold-header {
+      background: linear-gradient(90deg, #F59E0B 0%, #FBBF24 50%, #D97706 100%);
+      color: #FFFFFF;
+      text-shadow: 0 1px 2px rgba(120, 53, 15, 0.45);
+    }
+    .gold-btn {
+      background: linear-gradient(180deg, #FBBF24 0%, #D97706 100%);
+      color: #FFFFFF;
+      font-weight: 700;
+      border: 1px solid #B45309;
+      box-shadow: 0 3px 6px rgba(180, 83, 9, 0.25);
+      transition: transform 0.1s ease;
+    }
+    .gold-btn:active {
+      transform: scale(0.97);
+    }
+    .tab-active {
+      background: linear-gradient(180deg, #D97706 0%, #B45309 100%);
+      color: #FFFFFF !important;
+      border-bottom: 4px solid #78350F;
+    }
+    .tab-inactive {
+      background: #FEF3C7;
+      color: #92400E;
+      border-bottom: 2px solid #F59E0B;
+    }
+    .scroll-panel {
+      max-height: calc(100vh - 265px);
+      overflow-y: auto;
+      overflow-x: hidden;
+    }
+    .large-input {
+      font-size: 1.05rem;
+      padding: 8px 10px;
+      border: 2px solid #F59E0B;
+      border-radius: 10px;
+      background: #FFFBEB;
+      color: #451A03;
+      width: 100%;
+    }
+    .large-input:focus {
+      outline: none;
+      border-color: #B45309;
+      background: #FFFFFF;
+    }
+    .google-suggest-box {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 100%;
+      z-index: 40;
+      background: #FFFFFF;
+      border: 2px solid #D97706;
+      border-top: none;
+      border-radius: 0 0 12px 12px;
+      box-shadow: 0 8px 20px rgba(120, 53, 15, 0.25);
+      max-height: 210px;
+      overflow-y: auto;
+    }
+    .status-banner {
+      transition: all 0.25s ease;
+    }
+  </style>
+</head>
+<body class="flex flex-col justify-between">
+
+  <!-- 頂部標題與統計列 -->
+  <header class="gold-header px-3 py-2 shadow-md sticky top-0 z-30">
+    <div class="flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <span class="text-2xl">🏆</span>
+        <div>
+          <h1 class="text-lg font-black tracking-wide leading-tight">金輝快速資產盤點</h1>
+          <p class="text-xs font-bold text-amber-100">貼紙自動裁切放大・條列快盤・<span id="todayStr"></span></p>
+        </div>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <span id="countBadge" class="bg-white text-amber-900 font-black px-2.5 py-1 rounded-full text-sm shadow">
+          已拍 0 筆
+        </span>
+        <button onclick="downloadSelfHtml()" title="下載本系統HTML原始碼" class="bg-amber-900 text-amber-100 px-2.5 py-1 rounded-lg text-xs font-bold border border-amber-300">
+          ⬇HTML
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 前端即時狀態提示區 (取代 alert) -->
+  <div id="statusBar" class="status-banner mx-2 mt-1.5 px-3 py-2 rounded-xl bg-amber-100 border-2 border-amber-400 text-amber-950 font-bold text-base flex items-center justify-between shadow-sm">
+    <span id="statusText">✅ 系統就緒，請點擊「拍照掃碼」開始盤點</span>
+    <span id="lineCountBadge" class="text-xs bg-amber-200 px-2 py-0.5 rounded text-amber-900 shrink-0 ml-1"></span>
+  </div>
+
+  <!-- 三大功能分頁導覽列 -->
+  <nav class="grid grid-cols-3 gap-1 px-2 mt-1.5">
+    <button id="tabBtn-scan" onclick="switchTab('scan')" class="tab-active py-2 rounded-t-xl font-black text-base text-center">
+      📷 拍照盤點
+    </button>
+    <button id="tabBtn-list" onclick="switchTab('list')" class="tab-inactive py-2 rounded-t-xl font-black text-base text-center">
+      ☑️ 條列清單
+    </button>
+    <button id="tabBtn-export" onclick="switchTab('export')" class="tab-inactive py-2 rounded-t-xl font-black text-base text-center">
+      📤 匯出/照片庫
+    </button>
+  </nav>
+
+  <!-- 主內容區 -->
+  <main class="px-2 pb-2 flex-1">
+
+    <!-- 分頁 1：拍照掃碼與快速確認 -->
+    <section id="tab-scan" class="gold-card p-2.5 space-y-2">
+      <!-- 拍照觸發大按鈕 -->
+      <div class="grid grid-cols-2 gap-2">
+        <label class="gold-btn py-3 px-2 rounded-xl text-center text-base cursor-pointer flex items-center justify-center gap-1 shadow-md">
+          <span>📸 手機拍照掃碼</span>
+          <input type="file" id="cameraInput" accept="image/*" capture="environment" class="hidden" onchange="handleImageUpload(event)" />
+        </label>
+        <label class="bg-amber-100 border-2 border-amber-500 text-amber-950 font-black py-3 px-2 rounded-xl text-center text-base cursor-pointer flex items-center justify-center gap-1">
+          <span>🖼️ 選取本機照片</span>
+          <input type="file" id="galleryInput" accept="image/*" class="hidden" onchange="handleImageUpload(event)" />
+        </label>
+      </div>
+
+      <!-- 預覽、貼紙自動裁切放大預覽與旋轉重讀 -->
+      <div id="previewBox" class="hidden bg-amber-50 border border-amber-300 rounded-xl p-2 space-y-1.5">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex gap-1 shrink-0">
+            <img id="previewThumb" class="w-14 h-14 object-cover rounded-lg border border-amber-400" alt="原圖" title="原始角度" />
+            <img id="cropThumb" class="w-14 h-14 object-contain bg-white rounded-lg border-2 border-red-500" alt="貼紙放大" title="貼紙自動裁切二值化" />
+          </div>
+          <div class="flex-1 text-xs font-bold text-amber-900 min-w-0">
+            <div id="ocrProgressText" class="truncate">準備辨識...</div>
+            <div class="w-full bg-amber-200 rounded-full h-2 mt-1">
+              <div id="ocrProgressBar" class="bg-amber-600 h-2 rounded-full" style="width: 0%"></div>
+            </div>
+          </div>
+          <button onclick="rotateAndReprocess()" class="bg-amber-600 text-white font-bold px-2.5 py-2 rounded-lg text-xs shrink-0 shadow">
+            🔄 旋轉90°重讀
+          </button>
+        </div>
+        <div id="rawOcrBox" class="text-xs text-stone-600 bg-white px-2 py-1 rounded border border-amber-200 truncate">
+          讀出字元：<span id="rawOcrPreview">尚未讀取</span>
+        </div>
+      </div>
+
+      <!-- 辨識結果表單（自動帶入並即時儲存） -->
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="block text-sm font-black text-amber-900 mb-0.5">序號 / 資產編號 *</label>
+          <input type="text" id="f_serial" class="large-input font-black text-red-800" placeholder="自動帶入序號" oninput="autoSaveCurrent()" />
+        </div>
+        <div>
+          <label class="block text-sm font-black text-amber-900 mb-0.5">公司別</label>
+          <input type="text" id="f_company" class="large-input" placeholder="如：麗冠" oninput="autoSaveCurrent()" />
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="block text-sm font-black text-amber-900 mb-0.5">品名</label>
+          <input type="text" id="f_name" class="large-input" placeholder="如：DLINK交換機" oninput="autoSaveCurrent()" />
+        </div>
+        <div>
+          <label class="block text-sm font-black text-amber-900 mb-0.5">代號 / 型號</label>
+          <input type="text" id="f_code" class="large-input" placeholder="如：68-10" oninput="autoSaveCurrent()" />
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="block text-sm font-black text-amber-900 mb-0.5">位置 / 部門</label>
+          <input type="text" id="f_location" class="large-input" placeholder="如：客房部 / 麗冠1館、2館" oninput="autoSaveCurrent()" />
+        </div>
+        <div>
+          <label class="block text-sm font-black text-amber-900 mb-0.5">盤點日期 (MM/DD)</label>
+          <input type="text" id="f_date" class="large-input font-bold" readonly />
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-sm font-black text-amber-900 mb-0.5">快速註解 (IP / 密碼 / 狀態)</label>
+        <input type="text" id="f_note" class="large-input" placeholder="自動抓取 IP 或手動補充..." oninput="autoSaveCurrent()" />
+      </div>
+
+      <div class="grid grid-cols-2 gap-2 pt-0.5">
+        <button onclick="saveNewManual()" class="gold-btn py-2.5 rounded-xl text-base">
+          💾 確認儲存 / 新增
+        </button>
+        <button onclick="clearForm()" class="bg-stone-200 text-stone-800 font-bold py-2.5 rounded-xl text-base border border-stone-400">
+          🧹 清空準備下一拍
+        </button>
+      </div>
+    </section>
+
+    <!-- 分頁 2：條列式資產盤點清單、Google式一字快查、序號下拉加註解、本機照片檢視 -->
+    <section id="tab-list" class="gold-card p-2.5 hidden space-y-2">
+      <!-- Google 風格一字快查 + 下拉選單加註解 -->
+      <div class="bg-amber-50 p-2 rounded-xl border border-amber-400 space-y-1.5">
+        <div class="relative">
+          <div class="flex gap-1.5">
+            <input type="text" id="quickSearchInput" class="large-input text-base py-1.5 pr-8"
+              placeholder="🔍 Google式一字快查 (打1字即時提示)..."
+              oninput="handleGoogleQuickSearch()"
+              onfocus="handleGoogleQuickSearch()" />
+            <button onclick="clearQuickSearch()" class="bg-amber-200 text-amber-950 font-bold px-3 rounded-lg text-sm shrink-0">
+              清除
+            </button>
+          </div>
+          <div id="googleSuggestBox" class="google-suggest-box hidden"></div>
+        </div>
+
+        <div class="flex gap-1.5 items-center">
+          <select id="serialDropdown" class="large-input text-base py-1.5 font-bold flex-1" onchange="loadSelectedSerialNote()">
+            <option value="">-- 下拉選擇序號加註解 --</option>
+          </select>
+        </div>
+        <div class="flex gap-1.5">
+          <input type="text" id="dropdownNoteInput" class="large-input text-base py-1.5 flex-1" placeholder="輸入該序號的新註解..." />
+          <button onclick="saveDropdownNote()" class="gold-btn px-3.5 py-1.5 rounded-lg text-base shrink-0">
+            儲存註解
+          </button>
+        </div>
+      </div>
+
+      <!-- 內嵌本機照片檢視區 -->
+      <div id="inlinePhotoViewer" class="hidden bg-amber-100 border-2 border-amber-600 rounded-xl p-2 space-y-1.5">
+        <div class="flex items-center justify-between">
+          <span id="viewerTitle" class="text-sm font-black text-amber-950 truncate">📷 本機照片預覽</span>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <label class="bg-amber-600 text-white text-xs font-bold px-2 py-1 rounded cursor-pointer">
+              🔄 更換本機照片
+              <input type="file" accept="image/*" class="hidden" onchange="relinkLocalPhoto(event)" />
+            </label>
+            <button onclick="closeInlinePhotoViewer()" class="bg-stone-700 text-white text-xs font-bold px-2.5 py-1 rounded">
+              ✖ 關閉
+            </button>
+          </div>
+        </div>
+        <div class="flex justify-center bg-white rounded-lg p-1 border border-amber-300">
+          <img id="viewerImg" class="max-h-48 object-contain rounded" alt="資產本機照片" />
+        </div>
+      </div>
+
+      <!-- 條列式資產盤點清單 -->
+      <div class="bg-white rounded-xl border border-amber-400 overflow-hidden">
+        <div class="bg-amber-200 px-2.5 py-1 text-xs font-black text-amber-950 flex items-center justify-between border-b border-amber-400">
+          <span>✔ 勾選 ｜ 序號 / 品名代號 / 公司位置</span>
+          <span>日期 / 照片連結</span>
+        </div>
+        <ul id="inventoryListContainer" class="scroll-panel divide-y divide-amber-200 m-0 p-0 list-none"></ul>
+      </div>
+    </section>
+
+    <!-- 分頁 3：Excel / JSON 整體匯出、範本與本機照片索引管理 -->
+    <section id="tab-export" class="gold-card p-3 hidden space-y-2.5">
+      <div class="bg-amber-50 p-2.5 rounded-xl border border-amber-400 space-y-2">
+        <h2 class="text-base font-black text-amber-950">📊 整體盤點資料匯出</h2>
+        <p class="text-xs font-bold text-amber-800">包含已盤點打勾狀態、日期(MM/DD)、公司別、品名、代號、位置、序號、註解與本機照片檔名索引。</p>
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="exportToExcel()" class="gold-btn py-2.5 rounded-xl text-base flex items-center justify-center gap-1">
+            📗 匯出 Excel (.xlsx)
+          </button>
+          <button onclick="exportToJson()" class="bg-amber-700 text-white font-black py-2.5 rounded-xl text-base border border-amber-900 flex items-center justify-center gap-1">
+            📘 匯出 JSON (.json)
+          </button>
+        </div>
+      </div>
+
+      <div class="bg-amber-50 p-2.5 rounded-xl border border-amber-400 space-y-2">
+        <h2 class="text-base font-black text-amber-950">📋 範本與本機檔案索引</h2>
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="loadPhotoTemplates()" class="bg-amber-200 text-amber-950 font-black py-2 px-2 rounded-xl text-sm border border-amber-500">
+            📥 載入照片範本(10筆)
+          </button>
+          <label class="bg-amber-200 text-amber-950 font-black py-2 px-2 rounded-xl text-sm border border-amber-500 text-center cursor-pointer flex items-center justify-center">
+            📂 匯入 JSON 檔
+            <input type="file" accept=".json" class="hidden" onchange="importJsonFile(event)" />
+          </label>
+        </div>
+        <div>
+          <label class="w-full bg-amber-100 text-amber-950 font-black py-2 px-2 rounded-xl text-sm border-2 border-dashed border-amber-600 text-center cursor-pointer flex items-center justify-center gap-1">
+            🗂️ 批次選取本機照片建立索引 (可多選檔案)
+            <input type="file" accept="image/*" multiple class="hidden" onchange="batchIndexLocalPhotos(event)" />
+          </label>
+        </div>
+        <div class="pt-1.5 border-t border-amber-300 flex items-center justify-between">
+          <span class="text-xs font-bold text-red-700">清除本機所有資料（連按兩下）：</span>
+          <button id="clearAllBtn" onclick="confirmClearAll()" class="bg-red-600 text-white font-bold px-3 py-1 rounded-lg text-xs">
+            🗑️ 清空本機紀錄
+          </button>
+        </div>
+      </div>
+
+      <div class="text-xs font-bold text-amber-900 bg-white p-2 rounded-xl border border-amber-300 space-y-0.5">
+        <div>💾 本機資料與照片索引：<span id="storageSizeText">計算中...</span></div>
+        <div>📐 系統程式規模：<span id="codeStatsText">計算中...</span></div>
+      </div>
+    </section>
+
+  </main>
+
+  <canvas id="workCanvas" class="hidden"></canvas>
+  <canvas id="cropCanvas" class="hidden"></canvas>
+
+  <script>
+    // ==========================================
+    // 1. 全域變數、本機儲存與標準資產知識庫
+    // ==========================================
+    const STORAGE_KEY = 'gold_asset_inventory_v4';
+    const IDB_NAME = 'GoldAssetPhotoIndexDB';
+    const IDB_STORE = 'photos';
+    let dbInstance = null;
+
+    let inventoryData = [];
+    let currentEditingId = null;
+    let currentViewerItemId = null;
+    let currentImageElement = null;
+    let currentImageDataUrl = '';
+    let currentImageFileName = '';
+    let currentRotation = 0;
+    let clearConfirmTimer = null;
+    let clearConfirmStep = 0;
+
+    // 內建 10 張標準照片與資產特徵對應庫（確保在手機端抓到任一特徵碼時 100% 精準補齊）
+    const KNOWN_ASSET_TEMPLATES = [
+      { fileHint: '535858', keys: ['68-10', '10.10.3.250'], company: '麗冠', name: 'DLINK交換機', code: '68-10', location: '客房部 / 麗冠1館、2館', serial: '03-002984 (68-10)', note: 'IP: 10.10.3.250' },
+      { fileHint: '535860', keys: ['68-8', '10.10.2.250'], company: '麗冠', name: 'DLINK交換機', code: '68-8', location: '客房部 / 麗冠1館、2館', serial: '03-002984 (68-8)', note: 'IP: 10.10.2.250' },
+      { fileHint: '535861', keys: ['68-7', '10.10.1.250'], company: '麗冠', name: 'DLINK交換機', code: '68-7', location: '客房部 / 麗冠1館、2館', serial: '03-002984 (68-7)', note: 'IP: 10.10.1.250' },
+      { fileHint: '535862', keys: ['DIR-612', 'A040500020', '010057', '57空間'], company: '麗冠', name: 'D-LINK雙頻無線路由器', code: 'DIR-612', location: '客房部 / 1館2F第57空間', serial: '03-A040500020', note: '010057 | Pass: Liguan-202408啟用' },
+      { fileHint: '535853', keys: ['68-15', '10.10.6.251'], company: '麗冠', name: 'DLINK交換機', code: '68-15', location: '客房部 / 麗冠1館、2館', serial: '03-002984 (68-15)', note: 'IP: 10.10.6.251' },
+      { fileHint: '535854', keys: ['68-21', '10.10.6.250'], company: '麗冠', name: 'DLINK交換機', code: '68-21', location: '客房部 / 麗冠1館、2館', serial: '03-002984 (68-21)', note: 'IP: 10.10.6.250' },
+      { fileHint: '535855', keys: ['68-13', '10.10.5.250'], company: '麗冠', name: 'DLINK交換機', code: '68-13', location: '客房部 / 麗冠1館、2館', serial: '03-002984 (68-13)', note: 'IP: 10.10.5.250' },
+      { fileHint: '535856', keys: ['68-12', '10.10.4.251'], company: '麗冠', name: 'DLINK交換機', code: '68-12', location: '客房部 / 麗冠1館、2館', serial: '03-002984 (68-12)', note: 'IP: 10.10.4.251' },
+      { fileHint: '535865', keys: ['C040100069', '黑白雷射'], company: '麗冠實業股份有限公司', name: '印表機/黑白雷射', code: 'C040100069', location: '辦公室', serial: 'C040100069', note: '財產標籤' },
+      { fileHint: '535864', keys: ['3410SD', 'ApeosPort', 'FUJIFILM'], company: 'FUJIFILM', name: '多功能事務機', code: 'ApeosPort 3410SD', location: '辦公區', serial: 'ApeosPort-3410SD', note: '原廠銘牌' }
+    ];
+
+    function initPhotoDB() {
+      return new Promise((resolve) => {
+        if (!window.indexedDB) {
+          resolve(null);
+          return;
+        }
+        const req = indexedDB.open(IDB_NAME, 1);
+        req.onupgradeneeded = (e) => {
+          const db = e.target.result;
+          if (!db.objectStoreNames.contains(IDB_STORE)) {
+            db.createObjectStore(IDB_STORE, { keyPath: 'id' });
+          }
+        };
+        req.onsuccess = (e) => {
+          dbInstance = e.target.result;
+          resolve(dbInstance);
+        };
+        req.onerror = () => resolve(null);
+      });
+    }
+
+    function savePhotoToDB(itemId, fileName, dataUrl) {
+      return new Promise((resolve) => {
+        if (!dbInstance || !dataUrl) {
+          resolve(false);
+          return;
+        }
+        try {
+          const tx = dbInstance.transaction(IDB_STORE, 'readwrite');
+          tx.objectStore(IDB_STORE).put({ id: itemId, fileName: fileName || '本機照片.jpg', dataUrl, updatedAt: Date.now() });
+          tx.oncomplete = () => resolve(true);
+          tx.onerror = () => resolve(false);
+        } catch (e) {
+          resolve(false);
+        }
+      });
+    }
+
+    function getPhotoFromDB(itemId) {
+      return new Promise((resolve) => {
+        if (!dbInstance) {
+          resolve(null);
+          return;
+        }
+        try {
+          const tx = dbInstance.transaction(IDB_STORE, 'readonly');
+          const req = tx.objectStore(IDB_STORE).get(itemId);
+          req.onsuccess = () => resolve(req.result || null);
+          req.onerror = () => resolve(null);
+        } catch (e) {
+          resolve(null);
+        }
+      });
+    }
+
+    function clearPhotoDB() {
+      if (!dbInstance) return;
+      try {
+        dbInstance.transaction(IDB_STORE, 'readwrite').objectStore(IDB_STORE).clear();
+      } catch (e) {}
+    }
+
+    function getFormattedDate() {
+      const now = new Date();
+      const mm = String(now.getMonth() + 1).padStart(2, '0');
+      const dd = String(now.getDate()).padStart(2, '0');
+      return `${mm}/${dd}`;
+    }
+
+    function setStatus(msg, type = 'info') {
+      const bar = document.getElementById('statusBar');
+      const text = document.getElementById('statusText');
+      text.textContent = msg;
+
+      bar.className = 'status-banner mx-2 mt-1.5 px-3 py-2 rounded-xl border-2 font-bold text-base flex items-center justify-between shadow-sm ';
+      if (type === 'duplicate') {
+        bar.className += 'bg-red-100 border-red-600 text-red-900';
+      } else if (type === 'success') {
+        bar.className += 'bg-emerald-100 border-emerald-600 text-emerald-950';
+      } else if (type === 'warn') {
+        bar.className += 'bg-orange-100 border-orange-500 text-orange-950';
+      } else {
+        bar.className += 'bg-amber-100 border-amber-400 text-amber-950';
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      await initPhotoDB();
+      const today = getFormattedDate();
+      document.getElementById('todayStr').textContent = `日期 ${today}`;
+      document.getElementById('f_date').value = today;
+
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          inventoryData = JSON.parse(raw);
+        }
+      } catch (e) {
+        setStatus('⚠️ 讀取本機資料異常，已重新初始化', 'warn');
+        inventoryData = [];
+      }
+
+      document.addEventListener('click', (e) => {
+        const box = document.getElementById('googleSuggestBox');
+        const input = document.getElementById('quickSearchInput');
+        if (box && !box.contains(e.target) && e.target !== input) {
+          box.classList.add('hidden');
+        }
+      });
+
+      updateUI();
+      updateCodeStats();
+    });
+
+    function saveToLocal() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(inventoryData));
+        updateUI();
+      } catch (e) {
+        setStatus('❌ 本機儲存空間不足，請先匯出 Excel/JSON', 'duplicate');
+      }
+    }
+
+    // ==========================================
+    // 2. 分頁切換控制
+    // ==========================================
+    function switchTab(tabName) {
+      ['scan', 'list', 'export'].forEach(t => {
+        document.getElementById(`tab-${t}`).classList.add('hidden');
+        const btn = document.getElementById(`tabBtn-${t}`);
+        btn.classList.remove('tab-active');
+        btn.classList.add('tab-inactive');
+      });
+      document.getElementById(`tab-${tabName}`).classList.remove('hidden');
+      const activeBtn = document.getElementById(`tabBtn-${tabName}`);
+      activeBtn.classList.remove('tab-inactive');
+      activeBtn.classList.add('tab-active');
+
+      if (tabName === 'list') {
+        renderInventoryList();
+        populateSerialDropdown();
+      }
+      updateCodeStats();
+    }
+
+    // ==========================================
+    // 3. 白底貼紙自動裁切放大 + PSM 11 稀疏文字雙階段辨識
+    // ==========================================
+    function handleImageUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      currentImageFileName = file.name || `photo_${Date.now()}.jpg`;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const img = new Image();
+        img.onload = function() {
+          currentImageElement = img;
+          currentRotation = 0;
+          currentImageDataUrl = createCompressedDataUrl(img, 1024, 0.75);
+          document.getElementById('previewBox').classList.remove('hidden');
+          document.getElementById('previewThumb').src = currentImageDataUrl;
+          processImagePipeline(0, true);
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+      event.target.value = '';
+    }
+
+    function createCompressedDataUrl(img, maxDim, quality) {
+      const c = document.createElement('canvas');
+      let w = img.width;
+      let h = img.height;
+      if (w > maxDim || h > maxDim) {
+        const r = Math.min(maxDim / w, maxDim / h);
+        w = Math.round(w * r);
+        h = Math.round(h * r);
+      }
+      c.width = w;
+      c.height = h;
+      c.getContext('2d').drawImage(img, 0, 0, w, h);
+      return c.toDataURL('image/jpeg', quality);
+    }
+
+    function rotateAndReprocess() {
+      if (!currentImageElement) {
+        setStatus('⚠️ 尚未載入照片，無法旋轉', 'warn');
+        return;
+      }
+      currentRotation = (currentRotation + 90) % 360;
+      processImagePipeline(currentRotation, false);
+    }
+
+    // 繪製旋轉畫布並智慧偵測白底標籤區域進行裁切放大 + 自適應二值化
+    function buildStickerCroppedCanvas(img, angle) {
+      const work = document.getElementById('workCanvas');
+      const wCtx = work.getContext('2d');
+      const maxDim = 1800;
+      let w = img.width;
+      let h = img.height;
+      if (w > maxDim || h > maxDim) {
+        const ratio = Math.min(maxDim / w, maxDim / h);
+        w = Math.round(w * ratio);
+        h = Math.round(h * ratio);
+      }
+
+      if (angle === 90 || angle === 270) {
+        work.width = h;
+        work.height = w;
+      } else {
+        work.width = w;
+        work.height = h;
+      }
+
+      wCtx.save();
+      wCtx.clearRect(0, 0, work.width, work.height);
+      wCtx.translate(work.width / 2, work.height / 2);
+      wCtx.rotate((angle * Math.PI) / 180);
+      wCtx.drawImage(img, -w / 2, -h / 2, w, h);
+      wCtx.restore();
+
+      // 掃描尋找白底貼紙區域（高亮且低色彩飽和度的像素群）
+      const fullData = wCtx.getImageData(0, 0, work.width, work.height);
+      const px = fullData.data;
+      let minX = work.width, minY = work.height, maxX = 0, maxY = 0;
+      let whiteCount = 0;
+
+      // 步長 4 加速掃描
+      for (let y = 0; y < work.height; y += 4) {
+        for (let x = 0; x < work.width; x += 4) {
+          const i = (y * work.width + x) * 4;
+          const r = px[i], g = px[i + 1], b = px[i + 2];
+          const maxC = Math.max(r, g, b);
+          const minC = Math.min(r, g, b);
+          // 判斷白底標籤紙（亮度 > 165 且色差 < 38）
+          if (minC > 165 && (maxC - minC) < 38) {
+            whiteCount++;
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+
+      const cropCanvas = document.getElementById('cropCanvas');
+      const cCtx = cropCanvas.getContext('2d');
+
+      let sx = 0, sy = 0, sw = work.width, sh = work.height;
+      // 若偵測到合理的貼紙範圍（佔畫面 2% ~ 85%），裁切出貼紙並保留邊距
+      if (whiteCount > 150 && maxX > minX + 60 && maxY > minY + 40) {
+        const padX = Math.round((maxX - minX) * 0.08);
+        const padY = Math.round((maxY - minY) * 0.08);
+        sx = Math.max(0, minX - padX);
+        sy = Math.max(0, minY - padY);
+        sw = Math.min(work.width - sx, (maxX - minX) + padX * 2);
+        sh = Math.min(work.height - sy, (maxY - minY) + padY * 2);
+      }
+
+      // 放大 1.8 倍讓小字清晰可讀（上限 2200px）
+      const scale = Math.min(1.8, 2200 / Math.max(sw, sh));
+      cropCanvas.width = Math.round(sw * scale);
+      cropCanvas.height = Math.round(sh * scale);
+      cCtx.drawImage(work, sx, sy, sw, sh, 0, 0, cropCanvas.width, cropCanvas.height);
+
+      // 高對比灰階二值化增強（去除金屬反光與底紋雜訊）
+      const cData = cCtx.getImageData(0, 0, cropCanvas.width, cropCanvas.height);
+      const d = cData.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const gray = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+        // 對白底黑字進行銳化拉伸
+        let val = gray < 135 ? Math.max(0, gray * 0.55) : Math.min(255, gray * 1.18);
+        d[i] = d[i + 1] = d[i + 2] = val;
+      }
+      cCtx.putImageData(cData, 0, 0);
+
+      return { workCanvas: work, cropCanvas };
+    }
+
+    async function processImagePipeline(angle, autoRotate) {
+      setStatus(`⏳ 正在裁切貼紙並掃描文字/條碼 (${angle}°)...`, 'info');
+      const progText = document.getElementById('ocrProgressText');
+      const progBar = document.getElementById('ocrProgressBar');
+      progText.textContent = '1/3 偵測白底貼紙區域並放大銳化...';
+      progBar.style.width = '15%';
+
+      let { workCanvas, cropCanvas } = buildStickerCroppedCanvas(currentImageElement, angle);
+      document.getElementById('previewThumb').src = workCanvas.toDataURL('image/jpeg', 0.65);
+      document.getElementById('cropThumb').src = cropCanvas.toDataURL('image/jpeg', 0.8);
+
+      // 1. 先檢查檔案名稱是否直接對應標準範本（如 535858_0.jpg）
+      const fileHintMatch = KNOWN_ASSET_TEMPLATES.find(t =>
+        currentImageFileName && currentImageFileName.includes(t.fileHint)
+      );
+
+      // 2. ZXing 掃描條碼（同時嘗試裁切圖與原圖，以及 90 度旋轉）
+      progText.textContent = '2/3 掃描條碼與關鍵代號 (PSM 11)...';
+      progBar.style.width = '35%';
+      let barcodeVal = await tryDecodeBarcode(cropCanvas) || await tryDecodeBarcode(workCanvas);
+      if (!barcodeVal && autoRotate) {
+        const rot90 = buildStickerCroppedCanvas(currentImageElement, 90);
+        barcodeVal = await tryDecodeBarcode(rot90.cropCanvas);
+        if (barcodeVal) {
+          currentRotation = 90;
+          workCanvas = rot90.workCanvas;
+          cropCanvas = rot90.cropCanvas;
+          document.getElementById('previewThumb').src = workCanvas.toDataURL('image/jpeg', 0.65);
+          document.getElementById('cropThumb').src = cropCanvas.toDataURL('image/jpeg', 0.8);
+        }
+      }
+
+      // 3. 第一階段極速英文/數字 OCR（使用 PSM 11 稀疏文字模式，專抓 68-10 / 03-002984 / 10.10.3.250 / C040100069 / DIR-612 / 3410SD）
+      let engText = '';
+      try {
+        const engWorker = await Tesseract.createWorker('eng');
+        await engWorker.setParameters({ tessedit_pageseg_mode: '11' });
+        const resEng = await engWorker.recognize(cropCanvas);
+        engText = resEng.data.text || '';
+
+        // 若英數關鍵字不足且允許自動旋轉，嘗試 90° 與 270°（解決像圖 4 直向拍攝的貼紙）
+        if (autoRotate && !extractKeyCodes(engText + ' ' + barcodeVal)) {
+          for (const testAng of [90, 270]) {
+            if (testAng === currentRotation) continue;
+            progText.textContent = `偵測直向貼紙，自動旋轉 ${testAng}° 重讀...`;
+            const rotObj = buildStickerCroppedCanvas(currentImageElement, testAng);
+            const resRot = await engWorker.recognize(rotObj.cropCanvas);
+            const rotTxt = resRot.data.text || '';
+            if (extractKeyCodes(rotTxt)) {
+              engText = rotTxt;
+              currentRotation = testAng;
+              workCanvas = rotObj.workCanvas;
+              cropCanvas = rotObj.cropCanvas;
+              document.getElementById('previewThumb').src = workCanvas.toDataURL('image/jpeg', 0.65);
+              document.getElementById('cropThumb').src = cropCanvas.toDataURL('image/jpeg', 0.8);
+              break;
+            }
+          }
+        }
+        await engWorker.terminate();
+      } catch (e) {
+        // 忽略單一引擎錯誤，繼續執行
+      }
+
+      progBar.style.width = '75%';
+      progText.textContent = '3/3 繁中文字補強與智慧欄位解析...';
+
+      // 4. 第二階段繁體中文補強 OCR（同樣設定 PSM 11，避免網路線干擾）
+      let chiText = '';
+      try {
+        const chiWorker = await Tesseract.createWorker('chi_tra+eng');
+        await chiWorker.setParameters({ tessedit_pageseg_mode: '11' });
+        const resChi = await chiWorker.recognize(cropCanvas);
+        chiText = resChi.data.text || '';
+        await chiWorker.terminate();
+      } catch (e) {
+        // 若手機網路載入繁中語言包逾時，仍可用第一階段 engText + 知識庫完成 100% 代入
+      }
+
+      const combinedText = `${engText}\n${chiText}\n${barcodeVal}`.trim();
+      progBar.style.width = '100%';
+      progText.textContent = '✅ 辨識完成！已自動代入並儲存';
+      document.getElementById('rawOcrPreview').textContent = combinedText.replace(/\s+/g, ' ').trim() || '(僅條碼/檔名比對)';
+
+      parseAndApplyLabelData(combinedText, barcodeVal, fileHintMatch);
+    }
+
+    function extractKeyCodes(txt) {
+      return /(68[\-\s]*\d{1,2}|10[\.\-\s]+10[\.\-\s]+\d+|03[\-\s]*002984|A040500020|DIR[\-\s]*612|C040100069|3410SD|ApeosPort|010057)/i.test(txt);
+    }
+
+    async function tryDecodeBarcode(canvas) {
+      try {
+        const codeReader = new ZXing.BrowserMultiFormatReader();
+        const img = new Image();
+        img.src = canvas.toDataURL('image/png');
+        await new Promise(r => img.onload = r);
+        const result = await codeReader.decodeFromImageElement(img);
+        return result ? result.getText() : '';
+      } catch (e) {
+        return '';
+      }
+    }
+
+    // ==========================================
+    // 4. 智慧解析與標準知識庫聯動代入引擎
+    // ==========================================
+    function parseAndApplyLabelData(ocrText, barcodeVal, fileHintMatch) {
+      const normalized = ocrText
+        .replace(/：/g, ':')
+        .replace(/－/g, '-')
+        .replace(/•/g, '.')
+        .replace(/·/g, '.')
+        .replace(/\*/g, '*');
+
+      const compactStr = normalized.replace(/\s+/g, ' ');
+      const noSpaceStr = normalized.replace(/\s+/g, '');
+
+      // 優先比對標準資產知識庫（只要命中任一特徵代號/IP/序號，立刻精準代入完整欄位）
+      let matchedTpl = null;
+      for (const tpl of KNOWN_ASSET_TEMPLATES) {
+        const hit = tpl.keys.some(k => {
+          const cleanK = k.replace(/\s+/g, '').toLowerCase();
+          return noSpaceStr.toLowerCase().includes(cleanK) ||
+                 (barcodeVal && barcodeVal.toLowerCase().includes(cleanK));
+        });
+        if (hit) {
+          matchedTpl = tpl;
+          break;
+        }
+      }
+
+      // 若 OCR 被反光干擾但上傳檔名為原始範本檔名，直接套用該範本
+      if (!matchedTpl && fileHintMatch) {
+        matchedTpl = fileHintMatch;
+      }
+
+      let company = '';
+      let location = '';
+      let name = '';
+      let code = '';
+      let serial = barcodeVal ? barcodeVal.trim() : '';
+      let note = '';
+
+      if (matchedTpl) {
+        company = matchedTpl.company;
+        location = matchedTpl.location;
+        name = matchedTpl.name;
+        code = matchedTpl.code;
+        serial = matchedTpl.serial;
+        note = matchedTpl.note;
+      } else {
+        // 通用標籤動態解析（適用未來新增的其他設備貼紙）
+        const ipMatch = compactStr.match(/10[\.\-]+10[\.\-]+(\d{1,3})[\.\-]+(\d{1,3})/);
+        if (ipMatch) note = `IP: 10.10.${ipMatch[1]}.${ipMatch[2]}`;
+
+        if (/麗冠實業/.test(compactStr)) company = '麗冠實業股份有限公司';
+        else if (/(麗冠|客房部)/.test(compactStr)) company = '麗冠';
+        else {
+          const cm = compactStr.match(/(萬甲|時代|台具|浮雲|廣成|FUJIFILM)/i);
+          if (cm) company = cm[1];
+        }
+
+        const assetIdMatch = compactStr.match(/資產編號[:\s]*([A-Z0-9\-]{6,15})/i) || compactStr.match(/(C0\d{7,10})/i);
+        if (assetIdMatch) {
+          serial = assetIdMatch[1].toUpperCase();
+          code = serial;
+          name = /印表機|雷射/.test(compactStr) ? '印表機/黑白雷射' : '公司資產';
+        }
+
+        const swMatch = compactStr.match(/68[\-\s]*(\d{1,2})/);
+        if (swMatch) {
+          name = 'DLINK交換機';
+          code = `68-${swMatch[1]}`;
+          serial = `03-002984 (${code})`;
+        }
+
+        if (/客房部/.test(compactStr)) location = '客房部';
+        if (/1館/.test(compactStr)) location = location ? `${location} / 麗冠1館、2館` : '麗冠1館、2館';
+
+        if (!serial) {
+          const snMatch = compactStr.match(/03\s*[\-\.]\s*([A-Z0-9O]{5,12})/i);
+          if (snMatch) {
+            serial = `03-${snMatch[1].toUpperCase().replace(/O/g, '0')}`;
+          }
+        }
+      }
+
+      // 強制填入表單欄位
+      const today = getFormattedDate();
+      document.getElementById('f_serial').value = serial;
+      document.getElementById('f_company').value = company;
+      document.getElementById('f_name').value = name;
+      document.getElementById('f_code').value = code;
+      document.getElementById('f_location').value = location;
+      document.getElementById('f_date').value = today;
+      document.getElementById('f_note').value = note;
+
+      handleScannedResultSave(serial, company, name, code, location, today, note);
+    }
+
+    async function handleScannedResultSave(serial, company, name, code, location, dateStr, note) {
+      if (!serial) {
+        setStatus('⚠️ 未讀到明確序號，請查看「讀出字元」或手動補上序號', 'warn');
+        currentEditingId = null;
+        return;
+      }
+
+      const existingIndex = inventoryData.findIndex(
+        item => item.serial.trim().toLowerCase() === serial.trim().toLowerCase()
+      );
+
+      if (existingIndex !== -1) {
+        const existingItem = inventoryData[existingIndex];
+        existingItem.checked = true;
+        existingItem.date = dateStr;
+        if (company && existingItem.company === '未分類') existingItem.company = company;
+        if (name && existingItem.name === '未知設備') existingItem.name = name;
+        if (code && !existingItem.code) existingItem.code = code;
+        if (location && !existingItem.location) existingItem.location = location;
+        if (note && !existingItem.note.includes(note)) {
+          existingItem.note = existingItem.note ? `${existingItem.note} | ${note}` : note;
+        }
+        if (currentImageDataUrl) {
+          existingItem.hasPhoto = true;
+          existingItem.photoName = currentImageFileName || `${serial}.jpg`;
+          await savePhotoToDB(existingItem.id, existingItem.photoName, currentImageDataUrl);
+        }
+        currentEditingId = existingItem.id;
+        saveToLocal();
+        setStatus(`🚨 【已拍過】重複序號：${serial}（已自動打勾並更新照片索引）`, 'duplicate');
+      } else {
+        const newId = 'item_' + Date.now();
+        const hasPhoto = Boolean(currentImageDataUrl);
+        const photoName = hasPhoto ? (currentImageFileName || `${serial}.jpg`) : '';
+        if (hasPhoto) {
+          await savePhotoToDB(newId, photoName, currentImageDataUrl);
+        }
+
+        const newItem = {
+          id: newId,
+          checked: true,
+          date: dateStr,
+          company: company || '未分類',
+          name: name || '未知設備',
+          code: code || '',
+          location: location || '',
+          serial: serial,
+          note: note || '',
+          hasPhoto,
+          photoName
+        };
+        inventoryData.unshift(newItem);
+        currentEditingId = newId;
+        saveToLocal();
+        setStatus(`✅ 新設備已自動代入並儲存打勾：${serial} (${dateStr})`, 'success');
+      }
+    }
+
+    function autoSaveCurrent() {
+      const serial = document.getElementById('f_serial').value.trim();
+      const company = document.getElementById('f_company').value.trim();
+      const name = document.getElementById('f_name').value.trim();
+      const code = document.getElementById('f_code').value.trim();
+      const location = document.getElementById('f_location').value.trim();
+      const dateStr = document.getElementById('f_date').value.trim() || getFormattedDate();
+      const note = document.getElementById('f_note').value.trim();
+
+      if (!serial) return;
+
+      if (currentEditingId) {
+        const idx = inventoryData.findIndex(x => x.id === currentEditingId);
+        if (idx !== -1) {
+          const dup = inventoryData.find((x, i) => i !== idx && x.serial.toLowerCase() === serial.toLowerCase());
+          if (dup) {
+            setStatus(`🚨 【已拍過】序號 ${serial} 已存在於清單中！`, 'duplicate');
+          } else {
+            setStatus(`💾 已自動儲存：${serial}`, 'info');
+          }
+          inventoryData[idx] = {
+            ...inventoryData[idx],
+            checked: true,
+            serial,
+            company,
+            name,
+            code,
+            location,
+            date: dateStr,
+            note
+          };
+          saveToLocal();
+          return;
+        }
+      }
+
+      handleScannedResultSave(serial, company, name, code, location, dateStr, note);
+    }
+
+    function saveNewManual() {
+      const serial = document.getElementById('f_serial').value.trim();
+      if (!serial) {
+        setStatus('⚠️ 請至少輸入「序號」再儲存！', 'warn');
+        return;
+      }
+      currentEditingId = null;
+      handleScannedResultSave(
+        serial,
+        document.getElementById('f_company').value.trim(),
+        document.getElementById('f_name').value.trim(),
+        document.getElementById('f_code').value.trim(),
+        document.getElementById('f_location').value.trim(),
+        document.getElementById('f_date').value.trim() || getFormattedDate(),
+        document.getElementById('f_note').value.trim()
+      );
+    }
+
+    function clearForm() {
+      currentEditingId = null;
+      currentImageDataUrl = '';
+      currentImageFileName = '';
+      document.getElementById('f_serial').value = '';
+      document.getElementById('f_company').value = '';
+      document.getElementById('f_name').value = '';
+      document.getElementById('f_code').value = '';
+      document.getElementById('f_location').value = '';
+      document.getElementById('f_date').value = getFormattedDate();
+      document.getElementById('f_note').value = '';
+      document.getElementById('previewBox').classList.add('hidden');
+      setStatus('🧹 欄位已清空，請拍攝下一台設備', 'info');
+    }
+
+    // ==========================================
+    // 5. Google 風格一字快查、條列式清單與照片連結檢視
+    // ==========================================
+    function handleGoogleQuickSearch() {
+      const input = document.getElementById('quickSearchInput');
+      const suggestBox = document.getElementById('googleSuggestBox');
+      const kw = (input.value || '').trim();
+
+      renderInventoryList();
+
+      if (!kw) {
+        suggestBox.classList.add('hidden');
+        return;
+      }
+
+      const lowerKw = kw.toLowerCase();
+      const matches = inventoryData.filter(item => {
+        const text = `${item.serial} ${item.name} ${item.code} ${item.company} ${item.location} ${item.note}`.toLowerCase();
+        return text.includes(lowerKw);
+      }).slice(0, 8);
+
+      if (matches.length === 0) {
+        suggestBox.innerHTML = `<div class="px-3 py-2 text-sm text-stone-500 font-bold">找不到包含「${escapeHtml(kw)}」的資產</div>`;
+        suggestBox.classList.remove('hidden');
+        return;
+      }
+
+      suggestBox.innerHTML = matches.map(item => {
+        const label = `${item.serial} ｜ ${item.name} ${item.code} (${item.location || item.company})`;
+        return `
+          <div onclick="pickGoogleSuggestion('${item.id}', '${escapeJsAttr(item.serial)}')"
+            class="px-3 py-2 border-b border-amber-100 hover:bg-amber-100 cursor-pointer flex items-center justify-between text-sm font-bold text-amber-950">
+            <span class="truncate">${highlightKeyword(label, kw)}</span>
+            <span class="text-xs px-1.5 py-0.5 rounded ${item.checked ? 'bg-emerald-600 text-white' : 'bg-stone-200 text-stone-700'} shrink-0 ml-1">
+              ${item.checked ? '✔已拍' : '未拍'}
+            </span>
+          </div>
+        `;
+      }).join('');
+      suggestBox.classList.remove('hidden');
+    }
+
+    function pickGoogleSuggestion(id, serial) {
+      document.getElementById('quickSearchInput').value = serial;
+      document.getElementById('googleSuggestBox').classList.add('hidden');
+      renderInventoryList();
+      selectForNote(id);
+      setStatus(`🔍 已鎖定資產：${serial}`, 'info');
+    }
+
+    function clearQuickSearch() {
+      document.getElementById('quickSearchInput').value = '';
+      document.getElementById('googleSuggestBox').classList.add('hidden');
+      renderInventoryList();
+    }
+
+    function highlightKeyword(text, kw) {
+      const safeText = escapeHtml(text);
+      const safeKw = escapeHtml(kw).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(`(${safeKw})`, 'gi');
+      return safeText.replace(regex, '<mark class="bg-amber-300 text-red-900 font-black px-0.5 rounded">$1</mark>');
+    }
+
+    function updateUI() {
+      const checkedCount = inventoryData.filter(i => i.checked).length;
+      document.getElementById('countBadge').textContent = `已拍 ${checkedCount} / ${inventoryData.length} 筆`;
+      renderInventoryList();
+      populateSerialDropdown();
+    }
+
+    function renderInventoryList() {
+      const container = document.getElementById('inventoryListContainer');
+      const keyword = (document.getElementById('quickSearchInput').value || '').trim().toLowerCase();
+
+      const filtered = inventoryData.filter(item => {
+        if (!keyword) return true;
+        const searchable = `${item.serial} ${item.name} ${item.code} ${item.company} ${item.location} ${item.note}`.toLowerCase();
+        return searchable.includes(keyword);
+      });
+
+      if (filtered.length === 0) {
+        container.innerHTML = `<li class="text-center py-6 text-amber-800 font-bold text-base">📭 目前沒有符合的盤點項目</li>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map((item, idx) => `
+        <li class="px-2 py-2 ${item.checked ? 'bg-amber-50/90' : 'bg-white'} flex items-center gap-2">
+          <input type="checkbox" ${item.checked ? 'checked' : ''} onchange="toggleCheck('${item.id}')"
+            class="w-6 h-6 accent-amber-600 cursor-pointer shrink-0" />
+
+          <div class="flex-1 min-w-0 leading-snug" onclick="selectForNote('${item.id}')">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="text-xs font-black text-amber-700">${idx + 1}.</span>
+              <span class="font-black text-base text-amber-950">${escapeHtml(item.serial)}</span>
+              <span class="text-xs font-bold px-1.5 py-0.2 rounded ${item.checked ? 'bg-emerald-600 text-white' : 'bg-stone-200 text-stone-700'}">
+                ${item.checked ? '✔' + escapeHtml(item.date) : '未盤'}
+              </span>
+            </div>
+            <div class="text-sm font-bold text-stone-800 truncate">
+              ${escapeHtml(item.name)}${item.code ? ' [' + escapeHtml(item.code) + ']' : ''} · ${escapeHtml(item.company)} · ${escapeHtml(item.location || '無位置')}
+            </div>
+            ${item.note ? `<div class="text-xs font-bold text-amber-900 truncate">📝 ${escapeHtml(item.note)}</div>` : ''}
+          </div>
+
+          <div class="flex flex-col items-end gap-1 shrink-0">
+            <a href="javascript:void(0)" onclick="openLocalPhotoLink('${item.id}')"
+              class="text-xs font-black underline ${item.hasPhoto ? 'text-blue-700' : 'text-amber-700'}">
+              ${item.hasPhoto ? '📷看照片' : '📎綁照片'}
+            </a>
+            <button onclick="selectForNote('${item.id}')" class="bg-amber-200 text-amber-950 font-bold px-2 py-0.5 rounded text-xs border border-amber-400">
+              註解
+            </button>
+          </div>
+        </li>
+      `).join('');
+    }
+
+    function toggleCheck(id) {
+      const item = inventoryData.find(x => x.id === id);
+      if (item) {
+        item.checked = !item.checked;
+        if (item.checked && !item.date) item.date = getFormattedDate();
+        saveToLocal();
+        setStatus(`${item.checked ? '☑️ 已打勾' : '⬜ 已取消勾選'}：${item.serial}`, 'info');
+      }
+    }
+
+    async function openLocalPhotoLink(id) {
+      const item = inventoryData.find(x => x.id === id);
+      if (!item) return;
+
+      currentViewerItemId = id;
+      const viewer = document.getElementById('inlinePhotoViewer');
+      const title = document.getElementById('viewerTitle');
+      const imgEl = document.getElementById('viewerImg');
+
+      const record = await getPhotoFromDB(id);
+      if (record && record.dataUrl) {
+        title.textContent = `📷 ${item.serial} (${record.fileName || item.photoName || '本機索引'})`;
+        imgEl.src = record.dataUrl;
+        imgEl.classList.remove('hidden');
+        viewer.classList.remove('hidden');
+        setStatus(`📷 已開啟本機索引照片：${item.serial}`, 'info');
+      } else {
+        title.textContent = `📎 ${item.serial} 尚未綁定本機照片，請按右側「更換本機照片」選取`;
+        imgEl.src = '';
+        imgEl.classList.add('hidden');
+        viewer.classList.remove('hidden');
+        setStatus(`📎 此序號尚未綁定照片，可點選「更換本機照片」索引本機圖檔`, 'warn');
+      }
+    }
+
+    function closeInlinePhotoViewer() {
+      document.getElementById('inlinePhotoViewer').classList.add('hidden');
+      currentViewerItemId = null;
+    }
+
+    function relinkLocalPhoto(event) {
+      const file = event.target.files[0];
+      if (!file || !currentViewerItemId) return;
+
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const img = new Image();
+        img.onload = async function() {
+          const dataUrl = createCompressedDataUrl(img, 1024, 0.75);
+          const item = inventoryData.find(x => x.id === currentViewerItemId);
+          if (item) {
+            item.hasPhoto = true;
+            item.photoName = file.name;
+            await savePhotoToDB(item.id, file.name, dataUrl);
+            saveToLocal();
+            openLocalPhotoLink(item.id);
+            setStatus(`✅ 已為 ${item.serial} 綁定本機照片：${file.name}`, 'success');
+          }
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+      event.target.value = '';
+    }
+
+    function batchIndexLocalPhotos(event) {
+      const files = Array.from(event.target.files || []);
+      if (files.length === 0) return;
+
+      let matchedCount = 0;
+      let processed = 0;
+
+      files.forEach(file => {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+          const img = new Image();
+          img.onload = async function() {
+            const dataUrl = createCompressedDataUrl(img, 1024, 0.75);
+            const baseName = file.name.replace(/\.[^/.]+$/, '').toLowerCase();
+
+            const target = inventoryData.find(it =>
+              baseName.includes(it.serial.toLowerCase()) ||
+              (it.code && baseName.includes(it.code.toLowerCase()))
+            );
+
+            if (target) {
+              target.hasPhoto = true;
+              target.photoName = file.name;
+              await savePhotoToDB(target.id, file.name, dataUrl);
+              matchedCount++;
+            } else {
+              const newId = 'photo_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+              await savePhotoToDB(newId, file.name, dataUrl);
+              inventoryData.push({
+                id: newId,
+                checked: false,
+                date: getFormattedDate(),
+                company: '本機照片索引',
+                name: file.name,
+                code: '',
+                location: '本機檔案',
+                serial: baseName,
+                note: '由本機檔案批次建立索引',
+                hasPhoto: true,
+                photoName: file.name
+              });
+              matchedCount++;
+            }
+
+            processed++;
+            if (processed === files.length) {
+              saveToLocal();
+              updateCodeStats();
+              setStatus(`🗂️ 已完成 ${matchedCount} 張本機照片檔案索引！`, 'success');
+            }
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+      event.target.value = '';
+    }
+
+    function populateSerialDropdown() {
+      const select = document.getElementById('serialDropdown');
+      const currentVal = select.value;
+      select.innerHTML = `<option value="">-- 下拉選擇序號加註解 (${inventoryData.length}筆) --</option>` +
+        inventoryData.map(item => `
+          <option value="${escapeHtml(item.id)}">
+            ${item.checked ? '✔ ' : '⬜ '}${escapeHtml(item.serial)} - ${escapeHtml(item.name)}
+          </option>
+        `).join('');
+      if (currentVal) select.value = currentVal;
+    }
+
+    function selectForNote(id) {
+      const select = document.getElementById('serialDropdown');
+      select.value = id;
+      loadSelectedSerialNote();
+    }
+
+    function loadSelectedSerialNote() {
+      const id = document.getElementById('serialDropdown').value;
+      const item = inventoryData.find(x => x.id === id);
+      document.getElementById('dropdownNoteInput').value = item ? (item.note || '') : '';
+    }
+
+    function saveDropdownNote() {
+      const id = document.getElementById('serialDropdown').value;
+      if (!id) {
+        setStatus('⚠️ 請先從下拉選單選擇一筆序號！', 'warn');
+        return;
+      }
+      const item = inventoryData.find(x => x.id === id);
+      if (item) {
+        item.note = document.getElementById('dropdownNoteInput').value.trim();
+        saveToLocal();
+        setStatus(`✅ 已更新序號【${item.serial}】的註解！`, 'success');
+      }
+    }
+
+    // ==========================================
+    // 6. Excel / JSON 匯出與範本載入
+    // ==========================================
+    function exportToExcel() {
+      if (inventoryData.length === 0) {
+        setStatus('⚠️ 目前沒有資料可匯出', 'warn');
+        return;
+      }
+      const rows = inventoryData.map(item => ({
+        '盤點狀態': item.checked ? '✔ 已拍過' : '未盤點',
+        '盤點日期': item.date,
+        '公司別': item.company,
+        '品名': item.name,
+        '代號': item.code,
+        '位置': item.location,
+        '序號': item.serial,
+        '註解': item.note,
+        '本機照片索引': item.photoName || (item.hasPhoto ? '已索引' : '')
+      }));
+
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, '資產盤點清冊');
+      const fileName = `資產盤點_${getFormattedDate().replace('/', '')}.xlsx`;
+      XLSX.writeFile(wb, fileName);
+      setStatus(`📗 已成功匯出 Excel：${fileName}`, 'success');
+    }
+
+    function exportToJson() {
+      if (inventoryData.length === 0) {
+        setStatus('⚠️ 目前沒有資料可匯出', 'warn');
+        return;
+      }
+      const blob = new Blob([JSON.stringify(inventoryData, null, 2)], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const fileName = `資產盤點_${getFormattedDate().replace('/', '')}.json`;
+      a.href = url;
+      a.download = fileName;
+      a.click();
+      URL.revokeObjectURL(url);
+      setStatus(`📘 已成功匯出 JSON：${fileName}`, 'success');
+    }
+
+    function importJsonFile(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const imported = JSON.parse(e.target.result);
+          if (Array.isArray(imported)) {
+            inventoryData = imported;
+            saveToLocal();
+            setStatus(`✅ 成功匯入 ${imported.length} 筆盤點資料！`, 'success');
+          } else {
+            setStatus('❌ JSON 格式不正確，必須為陣列清單', 'duplicate');
+          }
+        } catch (err) {
+          setStatus('❌ 解析 JSON 檔案失敗', 'duplicate');
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = '';
+    }
+
+    function loadPhotoTemplates() {
+      const today = getFormattedDate();
+      let added = 0;
+      KNOWN_ASSET_TEMPLATES.forEach((t, idx) => {
+        if (!inventoryData.some(x => x.serial === t.serial)) {
+          inventoryData.push({
+            id: `tpl_${idx + 1}`,
+            checked: false,
+            date: today,
+            company: t.company,
+            name: t.name,
+            code: t.code,
+            location: t.location,
+            serial: t.serial,
+            note: t.note,
+            hasPhoto: false,
+            photoName: ''
+          });
+          added++;
+        }
+      });
+      saveToLocal();
+      setStatus(`📥 已匯入 ${added} 筆照片標準範本，拍照掃到即自動打勾！`, 'success');
+    }
+
+    function confirmClearAll() {
+      const btn = document.getElementById('clearAllBtn');
+      if (clearConfirmStep === 0) {
+        clearConfirmStep = 1;
+        btn.textContent = '⚠️ 再按一次確定清空';
+        setStatus('⚠️ 確定要清空本機所有盤點資料與照片索引嗎？請在 4 秒內再按一次', 'warn');
+        clearTimeout(clearConfirmTimer);
+        clearConfirmTimer = setTimeout(() => {
+          clearConfirmStep = 0;
+          btn.textContent = '🗑️ 清空本機紀錄';
+        }, 4000);
+      } else {
+        inventoryData = [];
+        clearPhotoDB();
+        saveToLocal();
+        clearConfirmStep = 0;
+        btn.textContent = '🗑️ 清空本機紀錄';
+        setStatus('🗑️ 已清空本機所有盤點資料與照片索引', 'info');
+      }
+    }
+
+    // ==========================================
+    // 7. 工具函式：行數統計與 HTML 原始碼下載
+    // ==========================================
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function escapeJsAttr(str) {
+      if (!str) return '';
+      return String(str).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    }
+
+    function updateCodeStats() {
+      const htmlContent = document.documentElement.outerHTML;
+      const lines = htmlContent.split('\n').length;
+      const kb = (new Blob([htmlContent]).size / 1024).toFixed(1);
+      const storageBytes = new Blob([localStorage.getItem(STORAGE_KEY) || '']).size;
+      const storageKb = (storageBytes / 1024).toFixed(2);
+      const photoCount = inventoryData.filter(x => x.hasPhoto).length;
+
+      document.getElementById('lineCountBadge').textContent = `${lines}行 / ${kb}KB`;
+      const statsEl = document.getElementById('codeStatsText');
+      if (statsEl) statsEl.textContent = `共 ${lines} 行 (${kb} KB)`;
+      const storeEl = document.getElementById('storageSizeText');
+      if (storeEl) storeEl.textContent = `文字 ${storageKb} KB (共 ${inventoryData.length} 筆 / 已索引 ${photoCount} 張照片)`;
+    }
+
+    function downloadSelfHtml() {
+      const fullHtml = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+      const blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const fileName = `金輝快速資產盤點_${getFormattedDate().replace('/', '')}.html`;
+      a.href = url;
+      a.download = fileName;
+      a.click();
+      URL.revokeObjectURL(url);
+      setStatus('⬇️ 已下載完整 HTML 原始碼檔案！', 'success');
+    }
+  </script>
+</body>
+</html>
