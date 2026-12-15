@@ -1,0 +1,2815 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>金輝快速資產盤點系統 v7</title>
+  <!-- 外部依賴套件與版本 -->
+  <!-- Tailwind CSS v3.4.17 -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Tesseract.js v5.1.1 (OCR 文字辨識) -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+  <!-- ZXing Library v0.21.3 (一維/二維條碼掃描) -->
+  <script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
+  <!-- SheetJS xlsx v0.18.5 (Excel 匯入與匯出) -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- Noto Sans TC 字型 -->
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
+
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: 'Noto Sans TC', sans-serif;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      max-width: 100vw;
+      overflow-x: hidden;
+      background: linear-gradient(135deg, #FFFDF5 0%, #FEF3C7 45%, #FDE68A 100%);
+      color: #451A03;
+      min-height: 100vh;
+    }
+    .gold-card {
+      background: rgba(255, 255, 255, 0.96);
+      border: 2px solid #F59E0B;
+      box-shadow: 0 4px 14px rgba(217, 119, 6, 0.18);
+      border-radius: 14px;
+    }
+    .gold-header {
+      background: linear-gradient(90deg, #F59E0B 0%, #FBBF24 50%, #D97706 100%);
+      color: #FFFFFF;
+      text-shadow: 0 1px 2px rgba(120, 53, 15, 0.45);
+    }
+    .gold-btn {
+      background: linear-gradient(180deg, #FBBF24 0%, #D97706 100%);
+      color: #FFFFFF;
+      font-weight: 700;
+      border: 1px solid #B45309;
+      box-shadow: 0 3px 6px rgba(180, 83, 9, 0.25);
+      transition: transform 0.1s ease;
+    }
+    .gold-btn:active {
+      transform: scale(0.97);
+    }
+    .tab-active {
+      background: linear-gradient(180deg, #D97706 0%, #B45309 100%);
+      color: #FFFFFF !important;
+      border-bottom: 4px solid #78350F;
+    }
+    .tab-inactive {
+      background: #FEF3C7;
+      color: #92400E;
+      border-bottom: 2px solid #F59E0B;
+    }
+    .scroll-panel {
+      height: calc(100vh - 305px);
+      min-height: 200px;
+      overflow-y: auto;
+      overflow-x: hidden;
+    }
+    .asset-table-panel {
+      height: calc(100vh - 335px);
+      min-height: 190px;
+      overflow: auto;
+    }
+    .large-input {
+      font-size: 1.05rem;
+      padding: 8px 10px;
+      border: 2px solid #F59E0B;
+      border-radius: 10px;
+      background: #FFFBEB;
+      color: #451A03;
+      width: 100%;
+    }
+    .large-input:focus {
+      outline: none;
+      border-color: #B45309;
+      background: #FFFFFF;
+    }
+    .google-suggest-box {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 100%;
+      z-index: 40;
+      background: #FFFFFF;
+      border: 2px solid #D97706;
+      border-top: none;
+      border-radius: 0 0 12px 12px;
+      box-shadow: 0 8px 20px rgba(120, 53, 15, 0.25);
+      max-height: 210px;
+      overflow-y: auto;
+    }
+    .status-banner {
+      min-height: 42px;
+      transition: background-color 0.2s ease, border-color 0.2s ease;
+    }
+    .fixed-preview-slot {
+      min-height: 86px;
+    }
+    .thumb-placeholder {
+      background: repeating-linear-gradient(
+        45deg,
+        #FEF3C7,
+        #FEF3C7 6px,
+        #FDE68A 6px,
+        #FDE68A 12px
+      );
+    }
+  </style>
+</head>
+<body class="flex flex-col justify-between">
+
+  <!-- 頂部固定區：標題 + 集中操作按鈕列 + 狀態列 + 分頁列 -->
+  <div class="sticky top-0 z-30 bg-amber-50/95 backdrop-blur-sm shadow-md pb-1.5">
+    <header class="gold-header px-3 py-1.5">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="text-xl">🏆</span>
+          <div>
+            <h1 class="text-base font-black tracking-wide leading-tight">金輝快速資產盤點 v7</h1>
+            <p class="text-xs font-bold text-amber-100">極速雙引擎・容錯角度判斷・<span id="todayStr"></span></p>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span id="countBadge" class="bg-white text-amber-900 font-black px-2 py-0.5 rounded-full text-xs shadow">
+            已拍 0 筆
+          </span>
+          <button onclick="downloadSelfHtml()" title="下載本系統HTML原始碼" class="bg-amber-900 text-amber-100 px-2 py-1 rounded-lg text-xs font-bold border border-amber-300">
+            ⬇HTML
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- 集中式主要操作按鈕列（固定在上方，不隨內容上下跳動） -->
+    <div class="grid grid-cols-4 gap-1 px-2 pt-1.5">
+      <label class="gold-btn py-2 px-1 rounded-xl text-center text-xs sm:text-sm cursor-pointer flex items-center justify-center gap-1">
+        <span>📸拍照掃碼</span>
+        <input type="file" id="cameraInput" accept="image/*" capture="environment" class="hidden" onchange="handleImageUpload(event)" />
+      </label>
+      <label class="bg-amber-100 border-2 border-amber-500 text-amber-950 font-black py-2 px-1 rounded-xl text-center text-xs sm:text-sm cursor-pointer flex items-center justify-center gap-1">
+        <span>🖼️選照片</span>
+        <input type="file" id="galleryInput" accept="image/*" class="hidden" onchange="handleImageUpload(event)" />
+      </label>
+      <label class="bg-amber-200 border-2 border-amber-600 text-amber-950 font-black py-2 px-1 rounded-xl text-center text-xs sm:text-sm cursor-pointer flex items-center justify-center gap-1">
+        <span>📥匯入JSON</span>
+        <input type="file" id="topJsonInput" accept=".json" class="hidden" onchange="importJsonFile(event)" />
+      </label>
+      <button onclick="clearForm()" class="bg-stone-200 text-stone-800 font-black py-2 px-1 rounded-xl text-xs sm:text-sm border border-stone-400">
+        🧹清空重拍
+      </button>
+    </div>
+
+    <!-- 前端即時狀態提示區 (固定高度，取代 alert) -->
+    <div id="statusBar" class="status-banner mx-2 mt-1.5 px-3 py-1.5 rounded-xl bg-amber-100 border-2 border-amber-400 text-amber-950 font-bold text-sm sm:text-base flex items-center justify-between">
+      <span id="statusText" class="truncate">✅ v7 極速引擎就緒（常駐 Worker + 容錯角度判斷），拍照或選照片即刻辨識</span>
+      <span id="lineCountBadge" class="text-xs bg-amber-200 px-2 py-0.5 rounded text-amber-900 shrink-0 ml-1"></span>
+    </div>
+
+    <!-- 五大功能分頁導覽列 -->
+    <nav class="grid grid-cols-5 gap-1 px-2 mt-1.5">
+      <button id="tabBtn-scan" onclick="switchTab('scan')" class="tab-active py-1.5 rounded-t-xl font-black text-xs sm:text-sm text-center">
+        📷 拍照盤點
+      </button>
+      <button id="tabBtn-list" onclick="switchTab('list')" class="tab-inactive py-1.5 rounded-t-xl font-black text-xs sm:text-sm text-center">
+        ☑️ 條列清單
+      </button>
+      <button id="tabBtn-asset" onclick="switchTab('asset')" class="tab-inactive py-1.5 rounded-t-xl font-black text-xs sm:text-sm text-center">
+        📋 資產表核對
+      </button>
+      <button id="tabBtn-cloud" onclick="switchTab('cloud')" class="tab-inactive py-1.5 rounded-t-xl font-black text-xs sm:text-sm text-center">
+        ☁️ 雲端同步
+      </button>
+      <button id="tabBtn-export" onclick="switchTab('export')" class="tab-inactive py-1.5 rounded-t-xl font-black text-xs sm:text-sm text-center">
+        📤 匯出/照片庫
+      </button>
+    </nav>
+  </div>
+
+  <!-- 主內容區 -->
+  <main class="px-2 pb-2 flex-1">
+
+    <!-- 分頁 1：拍照掃碼、容錯角度調整與快速確認 -->
+    <section id="tab-scan" class="gold-card p-2.5 space-y-2">
+      <div id="previewBox" class="fixed-preview-slot bg-amber-50 border border-amber-300 rounded-xl p-2 space-y-1.5">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex gap-1 shrink-0">
+            <div class="w-12 h-12 rounded-lg border border-amber-400 thumb-placeholder overflow-hidden flex items-center justify-center">
+              <img id="previewThumb" class="w-full h-full object-cover hidden" alt="" />
+            </div>
+            <div class="w-12 h-12 rounded-lg border-2 border-red-400 thumb-placeholder overflow-hidden flex items-center justify-center">
+              <img id="cropThumb" class="w-full h-full object-contain bg-white hidden" alt="" />
+            </div>
+          </div>
+          <div class="flex-1 text-xs font-bold text-amber-900 min-w-0">
+            <div class="flex items-center justify-between">
+              <span id="ocrProgressText" class="truncate">尚未載入照片（支援 ±20° 容錯與多向快掃）</span>
+              <span id="angleBadge" class="bg-amber-200 text-amber-950 px-1.5 py-0.5 rounded font-black ml-1 shrink-0">0°</span>
+            </div>
+            <div class="w-full bg-amber-200 rounded-full h-2 mt-1">
+              <div id="ocrProgressBar" class="bg-amber-600 h-2 rounded-full transition-all duration-150" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 角度微調控制列 -->
+        <div class="flex items-center gap-1.5 pt-0.5">
+          <button onclick="adjustAngle(-15)" class="bg-amber-200 text-amber-950 font-black px-2 py-1 rounded text-xs border border-amber-400 shrink-0">-15°</button>
+          <button onclick="adjustAngle(15)" class="bg-amber-200 text-amber-950 font-black px-2 py-1 rounded text-xs border border-amber-400 shrink-0">+15°</button>
+          <button onclick="adjustAngle(90)" class="bg-amber-200 text-amber-950 font-black px-2 py-1 rounded text-xs border border-amber-400 shrink-0">+90°</button>
+          <input type="range" id="angleSlider" min="0" max="360" step="5" value="0" oninput="onSliderAngleChange(this.value)" class="flex-1 accent-amber-600 h-2" />
+          <button onclick="scanAllAnglesNow()" class="bg-amber-600 text-white font-bold px-2 py-1 rounded text-xs shrink-0 shadow">
+            🧭 全向重讀
+          </button>
+        </div>
+
+        <div id="rawOcrBox" class="text-xs text-stone-600 bg-white px-2 py-1 rounded border border-amber-200 truncate">
+          讀出字元：<span id="rawOcrPreview">尚未讀取</span>
+        </div>
+      </div>
+
+      <!-- 辨識結果表單 -->
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="block text-sm font-black text-amber-900 mb-0.5">序號 / 資產編號 *</label>
+          <input type="text" id="f_serial" class="large-input font-black text-red-800" placeholder="自動帶入序號" oninput="autoSaveCurrent()" />
+        </div>
+        <div>
+          <label class="block text-sm font-black text-amber-900 mb-0.5">公司別</label>
+          <input type="text" id="f_company" class="large-input" placeholder="如：麗冠" oninput="autoSaveCurrent()" />
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="block text-sm font-black text-amber-900 mb-0.5">品名</label>
+          <input type="text" id="f_name" class="large-input" placeholder="如：DLINK交換機" oninput="autoSaveCurrent()" />
+        </div>
+        <div>
+          <label class="block text-sm font-black text-amber-900 mb-0.5">代號 / 型號</label>
+          <input type="text" id="f_code" class="large-input" placeholder="如：68-10" oninput="autoSaveCurrent()" />
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="block text-sm font-black text-amber-900 mb-0.5">位置 / 部門</label>
+          <input type="text" id="f_location" class="large-input" placeholder="如：客房部 / 麗冠1館、2館" oninput="autoSaveCurrent()" />
+        </div>
+        <div>
+          <label class="block text-sm font-black text-amber-900 mb-0.5">盤點日期 (MM/DD)</label>
+          <input type="text" id="f_date" class="large-input font-bold" readonly />
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-sm font-black text-amber-900 mb-0.5">快速註解 (IP / 密碼 / 狀態)</label>
+        <input type="text" id="f_note" class="large-input" placeholder="自動抓取 IP 或手動補充..." oninput="autoSaveCurrent()" />
+      </div>
+
+      <div class="grid grid-cols-2 gap-2 pt-0.5">
+        <button onclick="saveNewManual()" class="gold-btn py-2.5 rounded-xl text-base">
+          💾 確認儲存 / 新增
+        </button>
+        <button onclick="clearForm()" class="bg-stone-200 text-stone-800 font-bold py-2.5 rounded-xl text-base border border-stone-400">
+          🧹 清空準備下一拍
+        </button>
+      </div>
+    </section>
+
+    <!-- 分頁 2：條列式資產盤點清單、Google式一字快查、序號下拉加註解、本機照片檢視 -->
+    <section id="tab-list" class="gold-card p-2.5 hidden space-y-2">
+      <div class="bg-amber-50 p-2 rounded-xl border border-amber-400 space-y-1.5">
+        <div class="relative">
+          <div class="flex gap-1.5">
+            <input type="text" id="quickSearchInput" class="large-input text-base py-1.5 pr-8"
+              placeholder="🔍 Google式一字快查 (打1字即時提示)..."
+              oninput="handleGoogleQuickSearch()"
+              onfocus="handleGoogleQuickSearch()" />
+            <button onclick="clearQuickSearch()" class="bg-amber-200 text-amber-950 font-bold px-3 rounded-lg text-sm shrink-0">
+              清除
+            </button>
+          </div>
+          <div id="googleSuggestBox" class="google-suggest-box hidden"></div>
+        </div>
+
+        <div class="flex gap-1.5 items-center">
+          <select id="serialDropdown" class="large-input text-base py-1.5 font-bold flex-1" onchange="loadSelectedSerialNote()">
+            <option value="">-- 下拉選擇序號加註解 --</option>
+          </select>
+        </div>
+        <div class="flex gap-1.5">
+          <input type="text" id="dropdownNoteInput" class="large-input text-base py-1.5 flex-1" placeholder="輸入該序號的新註解..." />
+          <button onclick="saveDropdownNote()" class="gold-btn px-3.5 py-1.5 rounded-lg text-base shrink-0">
+            儲存註解
+          </button>
+        </div>
+      </div>
+
+      <!-- 內嵌本機照片檢視區 -->
+      <div id="inlinePhotoViewer" class="hidden bg-amber-100 border-2 border-amber-600 rounded-xl p-2 space-y-1.5">
+        <div class="flex items-center justify-between">
+          <span id="viewerTitle" class="text-sm font-black text-amber-950 truncate">📷 本機照片預覽</span>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <label class="bg-amber-600 text-white text-xs font-bold px-2 py-1 rounded cursor-pointer">
+              🔄 更換本機照片
+              <input type="file" accept="image/*" class="hidden" onchange="relinkLocalPhoto(event)" />
+            </label>
+            <button onclick="closeInlinePhotoViewer()" class="bg-stone-700 text-white text-xs font-bold px-2.5 py-1 rounded">
+              ✖ 關閉
+            </button>
+          </div>
+        </div>
+        <div class="flex justify-center bg-white rounded-lg p-1 border border-amber-300">
+          <img id="viewerImg" class="max-h-48 object-contain rounded" alt="資產本機照片" />
+        </div>
+      </div>
+
+      <!-- 條列式資產盤點清單 -->
+      <div class="bg-white rounded-xl border border-amber-400 overflow-hidden">
+        <div class="bg-amber-200 px-2.5 py-1 text-xs font-black text-amber-950 flex items-center justify-between border-b border-amber-400">
+          <span>✔ 勾選 ｜ 序號 / 品名代號 / 公司位置</span>
+          <span>日期 / 照片連結</span>
+        </div>
+        <ul id="inventoryListContainer" class="scroll-panel divide-y divide-amber-200 m-0 p-0 list-none"></ul>
+      </div>
+    </section>
+
+    <!-- 分頁 3：資產表全匯入、資產編號確認打勾、匯出已確認設備編號 Excel -->
+    <section id="tab-asset" class="gold-card p-2.5 hidden space-y-2">
+      <div class="bg-amber-50 p-2 rounded-xl border border-amber-400 space-y-1.5">
+        <div class="grid grid-cols-2 gap-1.5">
+          <label class="gold-btn py-2 px-2 rounded-xl text-center text-xs sm:text-sm cursor-pointer flex items-center justify-center gap-1">
+            <span>📂 全匯入資產表 (.xlsx/.csv)</span>
+            <input type="file" id="assetExcelInput" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleAssetExcelImport(event)" />
+          </label>
+          <button onclick="exportConfirmedAssetsExcel()" class="bg-emerald-700 text-white font-black py-2 px-2 rounded-xl text-xs sm:text-sm border border-emerald-900 flex items-center justify-center gap-1">
+            📤 匯出已確認設備編號 Excel
+          </button>
+        </div>
+
+        <div class="flex items-center justify-between gap-1.5 flex-wrap pt-0.5">
+          <div class="flex items-center gap-1.5">
+            <span id="assetStatsBadge" class="text-xs font-black bg-amber-200 text-amber-950 px-2 py-1 rounded">
+              資產表 0 筆 / 已確認 0 筆
+            </span>
+            <select id="assetSheetSelect" onchange="switchAssetSheet(this.value)" class="text-xs font-bold bg-white border border-amber-500 rounded px-2 py-1 text-amber-950 hidden"></select>
+          </div>
+          <div class="flex items-center gap-1">
+            <button onclick="autoMatchScannedSerials()" class="bg-amber-200 text-amber-950 font-bold px-2 py-1 rounded text-xs border border-amber-500">
+              🔗 比對已拍序號打勾
+            </button>
+            <button onclick="toggleAllAssetConfirm(true)" class="bg-amber-100 text-amber-950 font-bold px-2 py-1 rounded text-xs border border-amber-400">
+              全勾
+            </button>
+            <button onclick="toggleAllAssetConfirm(false)" class="bg-stone-100 text-stone-700 font-bold px-2 py-1 rounded text-xs border border-stone-400">
+              全消
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl border border-amber-400 overflow-hidden">
+        <div class="bg-amber-200 px-2 py-1 text-xs font-black text-amber-950 flex items-center justify-between border-b border-amber-400">
+          <span>✔ 確認資產編號 ｜ 完整原始 Excel 欄位值</span>
+          <span id="assetSourceFileName" class="truncate max-w-[140px]">尚未匯入資產表</span>
+        </div>
+        <div id="assetImportTableContainer" class="asset-table-panel p-1.5 space-y-1.5">
+          <div class="text-center py-8 text-amber-800 font-bold text-sm">
+            📭 尚未匯入資產表，請點上方「全匯入資產表 (.xlsx/.csv)」載入您的 Excel
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 分頁 4：Excel / JSON 整體匯出、匯入 JSON、範本與本機照片索引管理 -->
+    <section id="tab-export" class="gold-card p-3 hidden space-y-2.5">
+      <div class="bg-amber-50 p-2.5 rounded-xl border border-amber-400 space-y-2">
+        <h2 class="text-base font-black text-amber-950">📊 整體盤點資料匯出 / 匯入 JSON</h2>
+        <p class="text-xs font-bold text-amber-800">包含已盤點打勾狀態、日期(MM/DD)、公司別、品名、代號、位置、序號、註解與本機照片檔名索引。</p>
+        <div class="grid grid-cols-3 gap-1.5">
+          <button onclick="exportToExcel()" class="gold-btn py-2.5 rounded-xl text-sm flex items-center justify-center gap-1">
+            📗 匯出 Excel
+          </button>
+          <button onclick="exportToJson()" class="bg-amber-700 text-white font-black py-2.5 rounded-xl text-sm border border-amber-900 flex items-center justify-center gap-1">
+            📘 匯出 JSON
+          </button>
+          <label class="bg-emerald-600 text-white font-black py-2.5 rounded-xl text-sm border border-emerald-800 text-center cursor-pointer flex items-center justify-center gap-1">
+            <span>📥 匯入 JSON</span>
+            <input type="file" accept=".json" class="hidden" onchange="importJsonFile(event)" />
+          </label>
+        </div>
+      </div>
+
+      <div class="bg-amber-50 p-2.5 rounded-xl border border-amber-400 space-y-2">
+        <h2 class="text-base font-black text-amber-950">📋 範本與本機檔案索引</h2>
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="loadPhotoTemplates()" class="bg-amber-200 text-amber-950 font-black py-2 px-2 rounded-xl text-sm border border-amber-500">
+            📥 載入照片範本(11筆)
+          </button>
+          <label class="bg-amber-200 text-amber-950 font-black py-2 px-2 rounded-xl text-sm border border-amber-500 text-center cursor-pointer flex items-center justify-center">
+            📂 匯入 JSON 檔
+            <input type="file" accept=".json" class="hidden" onchange="importJsonFile(event)" />
+          </label>
+        </div>
+        <div>
+          <label class="w-full bg-amber-100 text-amber-950 font-black py-2 px-2 rounded-xl text-sm border-2 border-dashed border-amber-600 text-center cursor-pointer flex items-center justify-center gap-1">
+            🗂️ 批次選取本機照片建立索引 (可多選檔案)
+            <input type="file" accept="image/*" multiple class="hidden" onchange="batchIndexLocalPhotos(event)" />
+          </label>
+        </div>
+        <div class="pt-1.5 border-t border-amber-300 flex items-center justify-between">
+          <span class="text-xs font-bold text-red-700">清除本機所有資料（連按兩下）：</span>
+          <button id="clearAllBtn" onclick="confirmClearAll()" class="bg-red-600 text-white font-bold px-3 py-1 rounded-lg text-xs">
+            🗑️ 清空本機紀錄
+          </button>
+        </div>
+      </div>
+
+      <div class="text-xs font-bold text-amber-900 bg-white p-2 rounded-xl border border-amber-300 space-y-0.5">
+        <div>💾 本機資料與照片索引：<span id="storageSizeText">計算中...</span></div>
+        <div>📐 系統程式規模：<span id="codeStatsText">計算中...</span></div>
+      </div>
+    </section>
+
+
+    <!-- 分頁 5：Google Sheets 雲端即時雙向同步 (跨平台資料一致) -->
+    <section id="tab-cloud" class="gold-card p-2.5 hidden space-y-2">
+      <div class="bg-amber-50 p-2 rounded-xl border border-amber-400 space-y-1.5">
+        <div class="flex items-center justify-between gap-1">
+          <h2 class="text-sm sm:text-base font-black text-amber-950">☁️ Google 試算表跨平台即時同步</h2>
+          <a href="https://docs.google.com/spreadsheets/d/1solm5sUwULxfA43pX5Lon8sJd3YkvawLMkiBf7iT9R8/edit?gid=1797760967#gid=1797760967" target="_blank" rel="noopener"
+            class="bg-emerald-700 text-white text-xs font-bold px-2 py-1 rounded-lg shrink-0">
+            🔗 開啟試算表
+          </a>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+          <div>
+            <label class="block text-xs font-black text-amber-900 mb-0.5">目標試算表 ID 與工作表 GID (預設已綁定資產清單)</label>
+            <div class="flex gap-1">
+              <input type="text" id="gsheetIdInput" value="1solm5sUwULxfA43pX5Lon8sJd3YkvawLMkiBf7iT9R8"
+                class="large-input text-xs py-1 px-2 font-mono flex-1" oninput="saveCloudConfig()" />
+              <input type="text" id="gsheetGidInput" value="1797760967"
+                class="large-input text-xs py-1 px-2 font-mono w-28" oninput="saveCloudConfig()" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-black text-amber-900 mb-0.5">Apps Script Web App 寫回網址 (貼上即可即時雙向寫回)</label>
+            <input type="text" id="gasWebAppUrlInput" placeholder="https://script.google.com/macros/s/.../exec"
+              class="large-input text-xs py-1 px-2 font-mono" oninput="saveCloudConfig()" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-1.5 pt-0.5">
+          <button onclick="pullFromGoogleSheet(false)" class="gold-btn py-2 px-1 rounded-xl text-xs sm:text-sm flex items-center justify-center gap-1">
+            ⬇️ 雲端拉取更新
+          </button>
+          <button onclick="pushToGoogleSheet(false)" class="bg-emerald-700 text-white font-black py-2 px-1 rounded-xl text-xs sm:text-sm border border-emerald-900 flex items-center justify-center gap-1">
+            ⬆️ 立即寫回雲端
+          </button>
+          <button onclick="toggleAutoCloudSync()" id="autoCloudSyncBtn" class="bg-amber-200 text-amber-950 font-black py-2 px-1 rounded-xl text-xs sm:text-sm border border-amber-500 flex items-center justify-center gap-1">
+            🔄 自動同步：開
+          </button>
+        </div>
+
+        <div class="flex items-center justify-between gap-1.5 flex-wrap text-xs font-bold text-amber-950 pt-0.5">
+          <span id="cloudSyncStatusBadge" class="bg-white border border-amber-400 px-2 py-0.5 rounded">
+            尚未連線拉取（點「雲端拉取更新」取得最新雲端資料）
+          </span>
+          <button onclick="toggleGasCodeHelper()" class="underline text-amber-900 font-black">
+            📜 查看試算表寫回腳本 (GAS)
+          </button>
+        </div>
+
+        <!-- 可收合的 Apps Script 貼上程式碼區塊 (一鍵複製部署到該試算表) -->
+        <div id="gasCodeHelperBox" class="hidden bg-white border border-amber-500 rounded-xl p-2 space-y-1">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-black text-amber-950">在試算表「擴充功能 → Apps Script」貼上並部署為網頁應用程式（存取權：任何人）：</span>
+            <button onclick="copyGasScriptCode()" class="bg-amber-600 text-white text-xs font-bold px-2 py-0.5 rounded">
+              📋 複製程式碼
+            </button>
+          </div>
+          <textarea id="gasScriptSample" readonly rows="6" class="w-full text-xs font-mono bg-amber-50 border border-amber-300 rounded p-1.5 text-stone-800">function doGet(e) {
+  var ss = SpreadsheetApp.openById('1solm5sUwULxfA43pX5Lon8sJd3YkvawLMkiBf7iT9R8');
+  var gid = (e && e.parameter && e.parameter.gid) ? String(e.parameter.gid) : '1797760967';
+  var sheet = ss.getSheets().filter(function(s) { return String(s.getSheetId()) === gid; })[0] || ss.getSheetByName('資產清單') || ss.getSheets()[0];
+  var values = sheet.getDataRange().getDisplayValues();
+  var payload = JSON.stringify({ ok: true, rows: values });
+  var cb = e && e.parameter && e.parameter.callback;
+  if (cb) {
+    return ContentService.createTextOutput(cb + '(' + payload + ');').setMimeType(ContentService.MimeType.JAVASCRIPT);
+  }
+  return ContentService.createTextOutput(payload).setMimeType(ContentService.MimeType.JSON);
+}
+
+function doPost(e) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    var payload = JSON.parse(e.postData.contents);
+    var ss = SpreadsheetApp.openById('1solm5sUwULxfA43pX5Lon8sJd3YkvawLMkiBf7iT9R8');
+    var sheet = ss.getSheetByName('資產清單') || ss.getSheets()[0];
+    var data = sheet.getDataRange().getValues();
+    var headers = data[0];
+    var colAsset = headers.indexOf('資產編號');
+    var colSerial = headers.indexOf('設備編號');
+    var colCheck = headers.indexOf('實盤Y') !== -1 ? headers.indexOf('實盤Y') : headers.indexOf('盤點Y');
+    var colDate = headers.indexOf('實盤日') !== -1 ? headers.indexOf('實盤日') : headers.indexOf('盤點日');
+    var colNote = headers.indexOf('實盤備註') !== -1 ? headers.indexOf('實盤備註') : headers.indexOf('備註');
+    var items = payload.items || [];
+    var updated = 0;
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i];
+      var key = String(it.serial || it.code || '').trim().toLowerCase();
+      if (!key) continue;
+      for (var r = 1; r < data.length; r++) {
+        var aVal = colAsset !== -1 ? String(data[r][colAsset]).trim().toLowerCase() : '';
+        var sVal = colSerial !== -1 ? String(data[r][colSerial]).trim().toLowerCase() : '';
+        if ((aVal && (key.indexOf(aVal) !== -1 || aVal.indexOf(key) !== -1)) || (sVal && key === sVal)) {
+          if (colCheck !== -1) sheet.getRange(r + 1, colCheck + 1).setValue(it.checked ? 'Y' : '');
+          if (colDate !== -1 && it.checked) sheet.getRange(r + 1, colDate + 1).setValue(it.date || '');
+          if (colNote !== -1 && it.note) sheet.getRange(r + 1, colNote + 1).setValue(it.note);
+          updated++;
+        }
+      }
+    }
+    return ContentService.createTextOutput(JSON.stringify({ ok: true, updated: updated })).setMimeType(ContentService.MimeType.JSON);
+  } finally {
+    lock.releaseLock();
+  }
+}</textarea>
+        </div>
+      </div>
+
+      <!-- 雲端試算表即時檢視與搜尋清單 -->
+      <div class="bg-white rounded-xl border border-amber-400 overflow-hidden">
+        <div class="bg-amber-200 px-2.5 py-1 text-xs font-black text-amber-950 flex items-center justify-between gap-2 border-b border-amber-400">
+          <span>☁️ 雲端「資產清單」即時資料（支援勾選同步寫回）</span>
+          <input type="text" id="cloudSearchInput" placeholder="篩選雲端編號/名稱/位置..."
+            class="bg-white border border-amber-500 rounded px-2 py-0.5 text-xs font-bold text-amber-950 w-40 sm:w-56"
+            oninput="renderCloudSheetList()" />
+        </div>
+        <div id="cloudSheetListContainer" class="scroll-panel divide-y divide-amber-200 p-1.5 space-y-1">
+          <div class="text-center py-8 text-amber-800 font-bold text-sm">
+            ☁️ 正在準備連線 Google 試算表，或點擊上方「⬇️ 雲端拉取更新」載入最新清單
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <canvas id="workCanvas" class="hidden"></canvas>
+  <canvas id="cropCanvas" class="hidden"></canvas>
+
+  <script>
+    // ==========================================
+    // 1. 全域變數、常駐 OCR 引擎與標準資產知識庫
+    // ==========================================
+    const STORAGE_KEY = 'gold_asset_inventory_v7';
+    const ASSET_SHEET_STORAGE_KEY = 'gold_asset_imported_sheet_v7';
+    const IDB_NAME = 'GoldAssetPhotoIndexDB';
+    const IDB_STORE = 'photos';
+    let dbInstance = null;
+
+    let persistentWorker = null;
+    let persistentWorkerLang = '';
+    let workerInitPromise = null;
+    let activeScanJobId = 0;
+
+    let inventoryData = [];
+    let importedAssetWorkbook = {
+      fileName: '',
+      activeSheet: '',
+      sheets: {}
+    };
+
+    let currentEditingId = null;
+    let currentViewerItemId = null;
+    let currentImageElement = null;
+    let currentImageDataUrl = '';
+    let currentImageFileName = '';
+    let currentRotation = 0;
+    let sliderDebounceTimer = null;
+    let clearConfirmTimer = null;
+    let clearConfirmStep = 0;
+
+    const KNOWN_ASSET_TEMPLATES = [
+      { fileHint: '535858', keys: ['68-10', '6810', '10.10.3.250', '10103250'], company: '麗冠', name: 'DLINK交換機', code: '68-10', location: '客房部 / 麗冠1館、2館', serial: '03-002984 (68-10)', note: 'IP: 10.10.3.250' },
+      { fileHint: '535860', keys: ['68-8', '688', '10.10.2.250', '10102250'], company: '麗冠', name: 'DLINK交換機', code: '68-8', location: '客房部 / 麗冠1館、2館', serial: '03-002984 (68-8)', note: 'IP: 10.10.2.250' },
+      { fileHint: '535859', keys: ['68-9', '689', '10.10.2.251', '10102251'], company: '麗冠', name: 'DLINK交換機', code: '68-9', location: '客房部 / 麗冠1館、2館', serial: '03-002984 (68-9)', note: 'IP: 10.10.2.251' },
+      { fileHint: '535861', keys: ['68-7', '687', '10.10.1.250', '10101250'], company: '麗冠', name: 'DLINK交換機', code: '68-7', location: '客房部 / 麗冠1館、2館', serial: '03-002984 (68-7)', note: 'IP: 10.10.1.250' },
+      { fileHint: '535862', keys: ['DIR-612', 'DIR612', 'A040500020', '010057', '57空間'], company: '麗冠', name: 'D-LINK雙頻無線路由器', code: 'DIR-612', location: '客房部 / 1館2F第57空間', serial: '03-A040500020', note: '010057 | Pass: Liguan-202408啟用' },
+      { fileHint: '535853', keys: ['68-15', '6815', '10.10.6.251', '10106251'], company: '麗冠', name: 'DLINK交換機', code: '68-15', location: '客房部 / 麗冠1館、2館', serial: '03-002984 (68-15)', note: 'IP: 10.10.6.251' },
+      { fileHint: '535854', keys: ['68-21', '6821', '10.10.6.250', '10106250'], company: '麗冠', name: 'DLINK交換機', code: '68-21', location: '客房部 / 麗冠1館、2館', serial: '03-002984 (68-21)', note: 'IP: 10.10.6.250' },
+      { fileHint: '535855', keys: ['68-13', '6813', '10.10.5.250', '10105250'], company: '麗冠', name: 'DLINK交換機', code: '68-13', location: '客房部 / 麗冠1館、2館', serial: '03-002984 (68-13)', note: 'IP: 10.10.5.250' },
+      { fileHint: '535856', keys: ['68-12', '6812', '10.10.4.251', '10104251'], company: '麗冠', name: 'DLINK交換機', code: '68-12', location: '客房部 / 麗冠1館、2館', serial: '03-002984 (68-12)', note: 'IP: 10.10.4.251' },
+      { fileHint: '535865', keys: ['C040100069', '040100069', '黑白雷射'], company: '麗冠實業股份有限公司', name: '印表機/黑白雷射', code: 'C040100069', location: '辦公室', serial: 'C040100069', note: '財產標籤' },
+      { fileHint: '537935', keys: ['C040100009', '040100009', '21.5', '液晶螢幕'], company: '麗冠實業股份有限公司', name: 'LED液晶螢幕 21.5', code: 'C040100009', location: '辦公室', serial: 'C040100009', note: '財產標籤（無條碼）' },
+      { fileHint: '535864', keys: ['3410SD', '3410', 'ApeosPort', 'FUJIFILM'], company: 'FUJIFILM', name: '多功能事務機', code: 'ApeosPort 3410SD', location: '辦公區', serial: 'ApeosPort-3410SD', note: '原廠銘牌' },
+      { fileHint: '246829', keys: ['002816', '2816', 'M720T', '030062', '1MF'], company: '麗冠', name: 'LENOVO M720T 商用桌上型電腦', code: 'M720T', location: '客房部 / 030062-1MF客房辦公室', serial: '03-002816', note: '030062-1MF客房辦公室' }
+    ];
+
+    async function ensurePersistentWorker(lang = 'eng') {
+      if (!window.Tesseract || typeof Tesseract.createWorker !== 'function') {
+        return null;
+      }
+      if (persistentWorker && persistentWorkerLang === lang) {
+        return persistentWorker;
+      }
+      if (workerInitPromise) {
+        await workerInitPromise;
+        if (persistentWorker && persistentWorkerLang === lang) {
+          return persistentWorker;
+        }
+      }
+      workerInitPromise = (async () => {
+        try {
+          if (persistentWorker) {
+            try { await persistentWorker.terminate(); } catch (e) {}
+            persistentWorker = null;
+          }
+          const w = await Tesseract.createWorker(lang);
+          await w.setParameters({ tessedit_pageseg_mode: '6' });
+          persistentWorker = w;
+          persistentWorkerLang = lang;
+        } catch (e) {
+          persistentWorker = null;
+          persistentWorkerLang = '';
+        } finally {
+          workerInitPromise = null;
+        }
+      })();
+      await workerInitPromise;
+      return persistentWorker;
+    }
+
+    function initPhotoDB() {
+      return new Promise((resolve) => {
+        if (!window.indexedDB) {
+          resolve(null);
+          return;
+        }
+        try {
+          const req = indexedDB.open(IDB_NAME, 1);
+          req.onupgradeneeded = (e) => {
+            const db = e.target.result;
+            if (!db.objectStoreNames.contains(IDB_STORE)) {
+              db.createObjectStore(IDB_STORE, { keyPath: 'id' });
+            }
+          };
+          req.onsuccess = (e) => {
+            dbInstance = e.target.result;
+            resolve(dbInstance);
+          };
+          req.onerror = () => resolve(null);
+        } catch (e) {
+          resolve(null);
+        }
+      });
+    }
+
+    function savePhotoToDB(itemId, fileName, dataUrl) {
+      return new Promise((resolve) => {
+        if (!dbInstance || !dataUrl) {
+          resolve(false);
+          return;
+        }
+        try {
+          const tx = dbInstance.transaction(IDB_STORE, 'readwrite');
+          tx.objectStore(IDB_STORE).put({ id: itemId, fileName: fileName || '本機照片.jpg', dataUrl, updatedAt: Date.now() });
+          tx.oncomplete = () => resolve(true);
+          tx.onerror = () => resolve(false);
+        } catch (e) {
+          resolve(false);
+        }
+      });
+    }
+
+    function getPhotoFromDB(itemId) {
+      return new Promise((resolve) => {
+        if (!dbInstance) {
+          resolve(null);
+          return;
+        }
+        try {
+          const tx = dbInstance.transaction(IDB_STORE, 'readonly');
+          const req = tx.objectStore(IDB_STORE).get(itemId);
+          req.onsuccess = () => resolve(req.result || null);
+          req.onerror = () => resolve(null);
+        } catch (e) {
+          resolve(null);
+        }
+      });
+    }
+
+    function clearPhotoDB() {
+      if (!dbInstance) return;
+      try {
+        dbInstance.transaction(IDB_STORE, 'readwrite').objectStore(IDB_STORE).clear();
+      } catch (e) {}
+    }
+
+    function getFormattedDate() {
+      const now = new Date();
+      const mm = String(now.getMonth() + 1).padStart(2, '0');
+      const dd = String(now.getDate()).padStart(2, '0');
+      return `${mm}/${dd}`;
+    }
+
+    function setStatus(msg, type = 'info') {
+      const bar = document.getElementById('statusBar');
+      const text = document.getElementById('statusText');
+      text.textContent = msg;
+
+      bar.className = 'status-banner mx-2 mt-1.5 px-3 py-1.5 rounded-xl border-2 font-bold text-sm sm:text-base flex items-center justify-between ';
+      if (type === 'duplicate') {
+        bar.className += 'bg-red-100 border-red-600 text-red-900';
+      } else if (type === 'success') {
+        bar.className += 'bg-emerald-100 border-emerald-600 text-emerald-950';
+      } else if (type === 'warn') {
+        bar.className += 'bg-orange-100 border-orange-500 text-orange-950';
+      } else {
+        bar.className += 'bg-amber-100 border-amber-400 text-amber-950';
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      await initPhotoDB();
+      const today = getFormattedDate();
+      document.getElementById('todayStr').textContent = `日期 ${today}`;
+      document.getElementById('f_date').value = today;
+
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          inventoryData = JSON.parse(raw);
+        } else {
+          for (const oldKey of ['gold_asset_inventory_v6', 'gold_asset_inventory_v5', 'gold_asset_inventory_v4', 'gold_asset_inventory_v3', 'gold_asset_inventory_v2', 'gold_asset_inventory_v1']) {
+            const oldRaw = localStorage.getItem(oldKey);
+            if (oldRaw) {
+              inventoryData = JSON.parse(oldRaw);
+              break;
+            }
+          }
+        }
+
+        const assetRaw = localStorage.getItem(ASSET_SHEET_STORAGE_KEY);
+        if (assetRaw) {
+          importedAssetWorkbook = JSON.parse(assetRaw);
+          renderImportedAssetSheet();
+        }
+      } catch (e) {
+        setStatus('⚠️ 讀取本機資料異常，已重新初始化', 'warn');
+        inventoryData = [];
+      }
+
+      document.addEventListener('click', (e) => {
+        const box = document.getElementById('googleSuggestBox');
+        const input = document.getElementById('quickSearchInput');
+        if (box && !box.contains(e.target) && e.target !== input) {
+          box.classList.add('hidden');
+        }
+      });
+
+      loadCloudConfig();
+      updateUI();
+      updateCodeStats();
+      // 背景預熱常駐英文 OCR Worker，首次拍照大幅縮短等待
+      ensurePersistentWorker('eng').catch(() => {});
+      // 背景自動拉取 Google 試算表最新狀態以保持跨平台一致
+      pullFromGoogleSheet(true).catch(() => {});
+    });
+
+    function saveToLocal() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(inventoryData));
+        updateUI();
+        scheduleAutoCloudPush();
+      } catch (e) {
+        setStatus('❌ 本機儲存空間不足，請先匯出 Excel/JSON', 'duplicate');
+      }
+    }
+
+    function saveAssetWorkbookToLocal() {
+      try {
+        localStorage.setItem(ASSET_SHEET_STORAGE_KEY, JSON.stringify(importedAssetWorkbook));
+      } catch (e) {
+        setStatus('⚠️ 資產表筆數較多，目前維持記憶體與匯出操作正常', 'warn');
+      }
+    }
+
+    // ==========================================
+    // 2. 四大功能分頁切換控制
+    // ==========================================
+    function switchTab(tabName) {
+      ['scan', 'list', 'asset', 'cloud', 'export'].forEach(t => {
+        document.getElementById(`tab-${t}`).classList.add('hidden');
+        const btn = document.getElementById(`tabBtn-${t}`);
+        btn.classList.remove('tab-active');
+        btn.classList.add('tab-inactive');
+      });
+      document.getElementById(`tab-${tabName}`).classList.remove('hidden');
+      const activeBtn = document.getElementById(`tabBtn-${tabName}`);
+      activeBtn.classList.remove('tab-inactive');
+      activeBtn.classList.add('tab-active');
+
+      if (tabName === 'list') {
+        renderInventoryList();
+        populateSerialDropdown();
+      } else if (tabName === 'asset') {
+        renderImportedAssetSheet();
+      } else if (tabName === 'cloud') {
+        renderCloudSheetList();
+        if (cloudRowsCache.length === 0) {
+          pullFromGoogleSheet(true);
+        }
+      }
+      updateCodeStats();
+    }
+
+    // ==========================================
+    // 3. 極速拍照載入、容錯角度判斷、貼紙裁切與辨識
+    // ==========================================
+    function handleImageUpload(event) {
+      const files = event.target && event.target.files;
+      const file = files && files[0];
+      if (!file) {
+        setStatus('⚠️ 未取得照片檔案，請再試一次拍照或選照片', 'warn');
+        return;
+      }
+
+      switchTab('scan');
+      currentImageFileName = file.name || `photo_${Date.now()}.jpg`;
+      setStatus(`⚡ 極速載入：${currentImageFileName}...`, 'info');
+      document.getElementById('ocrProgressText').textContent = '載入影像與估算角度...';
+      document.getElementById('ocrProgressBar').style.width = '10%';
+
+      const reader = new FileReader();
+      reader.onerror = function() {
+        setStatus('❌ 讀取照片檔案失敗，請重新拍照或選取其他圖片', 'duplicate');
+      };
+      reader.onload = function(e) {
+        const img = new Image();
+        img.onerror = function() {
+          setStatus('❌ 圖片格式無法解碼，請改用常見 JPG/PNG 照片', 'duplicate');
+        };
+        img.onload = function() {
+          currentImageElement = img;
+          const estimatedAngle = estimateLabelSkewAngle(img);
+          currentRotation = estimatedAngle;
+          syncAngleControls(estimatedAngle);
+          currentImageDataUrl = createCompressedDataUrl(img, 960, 0.72);
+          const pThumb = document.getElementById('previewThumb');
+          pThumb.src = currentImageDataUrl;
+          pThumb.classList.remove('hidden');
+          processImagePipeline(estimatedAngle, true);
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+      event.target.value = '';
+    }
+
+    // 估算貼紙或影像大方向傾角，讓稍歪或橫拍照片一開始就接近正確角度
+    function estimateLabelSkewAngle(img) {
+      try {
+        const c = document.createElement('canvas');
+        const w = 160;
+        const h = Math.max(80, Math.round((img.naturalHeight || 600) * (w / (img.naturalWidth || 800))));
+        c.width = w;
+        c.height = h;
+        const ctx = c.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        const px = ctx.getImageData(0, 0, w, h).data;
+
+        const xs = [];
+        const ys = [];
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const i = (y * w + x) * 4;
+            const luma = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+            if (luma > 165) {
+              xs.push(x);
+              ys.push(y);
+            }
+          }
+        }
+        if (xs.length < 25) return 0;
+
+        let sumX = 0, sumY = 0;
+        for (let k = 0; k < xs.length; k++) {
+          sumX += xs[k];
+          sumY += ys[k];
+        }
+        const meanX = sumX / xs.length;
+        const meanY = sumY / ys.length;
+
+        let num = 0, den = 0;
+        for (let k = 0; k < xs.length; k++) {
+          const dx = xs[k] - meanX;
+          const dy = ys[k] - meanY;
+          num += dx * dy;
+          den += dx * dx;
+        }
+        if (Math.abs(den) < 1e-3) return 0;
+        const deg = Math.round((Math.atan2(num, den) * 180) / Math.PI);
+        if (Math.abs(deg) >= 5 && Math.abs(deg) <= 22) {
+          return ((deg % 360) + 360) % 360;
+        }
+        return 0;
+      } catch (e) {
+        return 0;
+      }
+    }
+
+    function createCompressedDataUrl(img, maxDim, quality) {
+      const c = document.createElement('canvas');
+      let w = img.naturalWidth || img.width || 800;
+      let h = img.naturalHeight || img.height || 600;
+      if (w > maxDim || h > maxDim) {
+        const r = Math.min(maxDim / w, maxDim / h);
+        w = Math.max(1, Math.round(w * r));
+        h = Math.max(1, Math.round(h * r));
+      }
+      c.width = w;
+      c.height = h;
+      c.getContext('2d').drawImage(img, 0, 0, w, h);
+      return c.toDataURL('image/jpeg', quality);
+    }
+
+    function syncAngleControls(deg) {
+      const norm = ((Number(deg) % 360) + 360) % 360;
+      currentRotation = norm;
+      document.getElementById('angleBadge').textContent = `${norm}°`;
+      document.getElementById('angleSlider').value = norm;
+    }
+
+    function adjustAngle(delta) {
+      if (!currentImageElement) {
+        setStatus('⚠️ 尚未載入照片，無法調整角度', 'warn');
+        return;
+      }
+      const next = (currentRotation + delta + 360) % 360;
+      syncAngleControls(next);
+      processImagePipeline(next, false);
+    }
+
+    function onSliderAngleChange(val) {
+      const next = Number(val) % 360;
+      syncAngleControls(next);
+      if (!currentImageElement) return;
+      const previewObj = buildStickerCroppedCanvas(currentImageElement, next, 1200);
+      const pThumb = document.getElementById('previewThumb');
+      const cThumb = document.getElementById('cropThumb');
+      pThumb.src = previewObj.workCanvas.toDataURL('image/jpeg', 0.6);
+      cThumb.src = previewObj.cropCanvas.toDataURL('image/jpeg', 0.75);
+      pThumb.classList.remove('hidden');
+      cThumb.classList.remove('hidden');
+
+      clearTimeout(sliderDebounceTimer);
+      sliderDebounceTimer = setTimeout(() => {
+        processImagePipeline(next, false);
+      }, 180);
+    }
+
+    function scanAllAnglesNow() {
+      if (!currentImageElement) {
+        setStatus('⚠️ 尚未載入照片，請先拍照或選照片', 'warn');
+        return;
+      }
+      processImagePipeline(currentRotation, true);
+    }
+
+    function buildStickerCroppedCanvas(img, angle, maxDim = 1360) {
+      const work = document.getElementById('workCanvas');
+      const wCtx = work.getContext('2d');
+      let w = img.naturalWidth || img.width || 800;
+      let h = img.naturalHeight || img.height || 600;
+      if (w > maxDim || h > maxDim) {
+        const ratio = Math.min(maxDim / w, maxDim / h);
+        w = Math.max(1, Math.round(w * ratio));
+        h = Math.max(1, Math.round(h * ratio));
+      }
+
+      const rad = (angle * Math.PI) / 180;
+      const cos = Math.abs(Math.cos(rad));
+      const sin = Math.abs(Math.sin(rad));
+      const boundW = Math.max(1, Math.round(w * cos + h * sin));
+      const boundH = Math.max(1, Math.round(w * sin + h * cos));
+
+      work.width = boundW;
+      work.height = boundH;
+
+      wCtx.save();
+      wCtx.fillStyle = '#FFFFFF';
+      wCtx.fillRect(0, 0, boundW, boundH);
+      wCtx.translate(boundW / 2, boundH / 2);
+      wCtx.rotate(rad);
+      wCtx.drawImage(img, -w / 2, -h / 2, w, h);
+      wCtx.restore();
+
+      const fullData = wCtx.getImageData(0, 0, boundW, boundH);
+      const px = fullData.data;
+
+      let minX = boundW, minY = boundH, maxX = 0, maxY = 0;
+      let brightCount = 0;
+      const xs = [];
+      const ys = [];
+
+      for (let y = 0; y < boundH; y += 5) {
+        for (let x = 0; x < boundW; x += 5) {
+          const i = (y * boundW + x) * 4;
+          const r = px[i], g = px[i + 1], b = px[i + 2];
+          const maxC = Math.max(r, g, b);
+          const minC = Math.min(r, g, b);
+          const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+          if (luma > 130 && (maxC - minC) < 72 && minC > 105) {
+            brightCount++;
+            xs.push(x);
+            ys.push(y);
+          }
+        }
+      }
+
+      if (brightCount >= 30 && xs.length > 0) {
+        xs.sort((a, b) => a - b);
+        ys.sort((a, b) => a - b);
+        const trim = Math.max(1, Math.floor(xs.length * 0.03));
+        minX = xs[trim];
+        maxX = xs[xs.length - 1 - trim];
+        minY = ys[trim];
+        maxY = ys[ys.length - 1 - trim];
+      }
+
+      const cropCanvas = document.getElementById('cropCanvas');
+      const cCtx = cropCanvas.getContext('2d');
+
+      let sx = 0, sy = 0, sw = boundW, sh = boundH;
+      if (brightCount >= 30 && maxX > minX + 35 && maxY > minY + 20) {
+        const padX = Math.round((maxX - minX) * 0.12);
+        const padY = Math.round((maxY - minY) * 0.14);
+        sx = Math.max(0, minX - padX);
+        sy = Math.max(0, minY - padY);
+        sw = Math.min(boundW - sx, (maxX - minX) + padX * 2);
+        sh = Math.min(boundH - sy, (maxY - minY) + padY * 2);
+      } else {
+        sx = Math.round(boundW * 0.04);
+        sy = Math.round(boundH * 0.20);
+        sw = Math.max(1, Math.round(boundW * 0.92));
+        sh = Math.max(1, Math.round(boundH * 0.72));
+      }
+
+      const scale = Math.min(1.7, Math.max(1.0, 1500 / Math.max(sw, sh)));
+      cropCanvas.width = Math.max(1, Math.round(sw * scale));
+      cropCanvas.height = Math.max(1, Math.round(sh * scale));
+      cCtx.drawImage(work, sx, sy, sw, sh, 0, 0, cropCanvas.width, cropCanvas.height);
+
+      const cData = cCtx.getImageData(0, 0, cropCanvas.width, cropCanvas.height);
+      const d = cData.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const gray = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+        const contrasted = ((gray - 128) * 1.45) + 128;
+        const val = Math.max(0, Math.min(255, contrasted));
+        d[i] = d[i + 1] = d[i + 2] = val;
+      }
+      cCtx.putImageData(cData, 0, 0);
+
+      return { workCanvas: work, cropCanvas };
+    }
+
+    function getToleranceAngles(baseAngle, fullOmni) {
+      const normBase = ((Number(baseAngle) % 360) + 360) % 360;
+      const list = fullOmni
+        ? [normBase, 0, -12, 12, -22, 22, 90, 270, 180]
+        : [normBase, normBase - 12, normBase + 12];
+      return list
+        .map(v => ((v % 360) + 360) % 360)
+        .filter((v, idx, arr) => arr.indexOf(v) === idx);
+    }
+
+    async function processImagePipeline(angle, autoOmniAngle) {
+      const jobId = ++activeScanJobId;
+      const startTime = performance.now();
+      setStatus(`⚡ 極速辨識中 (${angle}°)...`, 'info');
+      const progText = document.getElementById('ocrProgressText');
+      const progBar = document.getElementById('ocrProgressBar');
+      progText.textContent = `1/2 條碼與角度容錯掃描 (${angle}°)...`;
+      progBar.style.width = '20%';
+
+      let { workCanvas, cropCanvas } = buildStickerCroppedCanvas(currentImageElement, angle, 1360);
+      const pThumb = document.getElementById('previewThumb');
+      const cThumb = document.getElementById('cropThumb');
+      pThumb.src = workCanvas.toDataURL('image/jpeg', 0.65);
+      cThumb.src = cropCanvas.toDataURL('image/jpeg', 0.8);
+      pThumb.classList.remove('hidden');
+      cThumb.classList.remove('hidden');
+
+      const fileHintMatch = KNOWN_ASSET_TEMPLATES.find(t =>
+        currentImageFileName && currentImageFileName.includes(t.fileHint)
+      );
+
+      const candidates = getToleranceAngles(angle, autoOmniAngle);
+      let barcodeVal = '';
+
+      for (const candAngle of candidates) {
+        if (jobId !== activeScanJobId) return;
+        const candObj = candAngle === angle
+          ? { workCanvas, cropCanvas }
+          : buildStickerCroppedCanvas(currentImageElement, candAngle, 1200);
+        barcodeVal = (await tryDecodeBarcode(candObj.cropCanvas)) || (await tryDecodeBarcode(candObj.workCanvas));
+        if (barcodeVal) {
+          syncAngleControls(candAngle);
+          workCanvas = candObj.workCanvas;
+          cropCanvas = candObj.cropCanvas;
+          pThumb.src = workCanvas.toDataURL('image/jpeg', 0.65);
+          cThumb.src = cropCanvas.toDataURL('image/jpeg', 0.8);
+          break;
+        }
+      }
+
+      if (jobId !== activeScanJobId) return;
+      progBar.style.width = '45%';
+      progText.textContent = '2/2 常駐 OCR 引擎多角度容錯辨識...';
+
+      let bestText = barcodeVal || '';
+      let matchedAngle = angle;
+      let hitStrongCode = Boolean(barcodeVal && extractKeyCodes(barcodeVal));
+
+      const engWorker = await ensurePersistentWorker('eng');
+      if (engWorker && !hitStrongCode) {
+        const fastBatch = candidates.slice(0, 6);
+        for (let i = 0; i < fastBatch.length; i++) {
+          if (jobId !== activeScanJobId) return;
+          const candAngle = fastBatch[i];
+          const pct = Math.min(85, 45 + Math.round(((i + 1) / fastBatch.length) * 40));
+          progBar.style.width = `${pct}%`;
+          progText.textContent = `容錯角度 ${candAngle}° (${i + 1}/${fastBatch.length})...`;
+
+          const candObj = candAngle === currentRotation
+            ? { workCanvas, cropCanvas }
+            : buildStickerCroppedCanvas(currentImageElement, candAngle, 1280);
+
+          try {
+            const res = await engWorker.recognize(candObj.cropCanvas);
+            const txt = (res && res.data && res.data.text) ? res.data.text : '';
+            const merged = `${txt}\n${barcodeVal}`.trim();
+            if (merged.replace(/\s+/g, '').length > bestText.replace(/\s+/g, '').length) {
+              bestText = merged;
+              matchedAngle = candAngle;
+            }
+            if (extractKeyCodes(merged) || matchTemplateByFuzzyKeys(merged)) {
+              bestText = merged;
+              matchedAngle = candAngle;
+              hitStrongCode = true;
+              syncAngleControls(candAngle);
+              workCanvas = candObj.workCanvas;
+              cropCanvas = candObj.cropCanvas;
+              pThumb.src = workCanvas.toDataURL('image/jpeg', 0.65);
+              cThumb.src = cropCanvas.toDataURL('image/jpeg', 0.8);
+              break;
+            }
+          } catch (e) {}
+        }
+      }
+
+      if (jobId !== activeScanJobId) return;
+
+      if (!hitStrongCode && bestText.replace(/[^A-Za-z0-9]/g, '').length < 6 && engWorker) {
+        try {
+          const cw = cropCanvas.width;
+          const ch = cropCanvas.height;
+          const bandCanvas = document.createElement('canvas');
+          const bandH = Math.max(1, Math.round(ch * 0.65));
+          const bandY = Math.round(ch * 0.25);
+          bandCanvas.width = cw;
+          bandCanvas.height = bandH;
+          const bCtx = bandCanvas.getContext('2d');
+          bCtx.drawImage(cropCanvas, 0, bandY, cw, bandH, 0, 0, cw, bandH);
+          const bData = bCtx.getImageData(0, 0, cw, bandH);
+          const bd = bData.data;
+          for (let i = 0; i < bd.length; i += 4) {
+            const v = bd[i] > 155 ? 255 : Math.max(0, Math.min(255, (bd[i] - 128) * 1.8 + 128));
+            bd[i] = bd[i + 1] = bd[i + 2] = v;
+          }
+          bCtx.putImageData(bData, 0, 0);
+          const bandRes = await engWorker.recognize(bandCanvas);
+          const bandTxt = (bandRes && bandRes.data && bandRes.data.text) ? bandRes.data.text : '';
+          if (bandTxt.trim()) {
+            bestText = `${bestText}\n${bandTxt}`.trim();
+            if (extractKeyCodes(bestText) || matchTemplateByFuzzyKeys(bestText)) {
+              hitStrongCode = true;
+            }
+          }
+        } catch (e) {}
+      }
+
+      if (!hitStrongCode && bestText.replace(/\s+/g, '').length < 6 && autoOmniAngle) {
+        const restBatch = candidates.slice(6);
+        for (const candAngle of restBatch) {
+          if (jobId !== activeScanJobId) return;
+          const candObj = buildStickerCroppedCanvas(currentImageElement, candAngle, 1200);
+          try {
+            if (engWorker) {
+              const res = await engWorker.recognize(candObj.cropCanvas);
+              const txt = (res && res.data && res.data.text) ? res.data.text : '';
+              if (txt.trim().length > bestText.trim().length) {
+                bestText = `${txt}\n${barcodeVal}`.trim();
+                matchedAngle = candAngle;
+              }
+              if (extractKeyCodes(bestText) || matchTemplateByFuzzyKeys(bestText)) {
+                hitStrongCode = true;
+                syncAngleControls(candAngle);
+                break;
+              }
+            }
+          } catch (e) {}
+        }
+      }
+
+      if (jobId !== activeScanJobId) return;
+
+      const elapsedSec = ((performance.now() - startTime) / 1000).toFixed(1);
+      progBar.style.width = '100%';
+      progText.textContent = `⚡ ${elapsedSec}秒完成 (${matchedAngle}°)！已自動代入並儲存`;
+      document.getElementById('rawOcrPreview').textContent =
+        bestText.replace(/\s+/g, ' ').trim() ||
+        (fileHintMatch ? `檔名比對：${fileHintMatch.serial}` : '(未讀出字元，可手動輸入或滑動角度)');
+
+      parseAndApplyLabelData(bestText, barcodeVal, fileHintMatch);
+    }
+
+    function normalizeForFuzzyMatch(str) {
+      return String(str || '')
+        .toLowerCase()
+        .replace(/[\s\-_\.\/\\|:：•·()（）\[\]]+/g, '')
+        .replace(/[oｏ]/g, '0')
+        .replace(/[il｜]/g, '1');
+    }
+
+    function matchTemplateByFuzzyKeys(text) {
+      const fuzzyRaw = normalizeForFuzzyMatch(text);
+      if (!fuzzyRaw) return null;
+      for (const tpl of KNOWN_ASSET_TEMPLATES) {
+        const hit = tpl.keys.some(k => {
+          const fk = normalizeForFuzzyMatch(k);
+          return fk.length >= 3 && fuzzyRaw.includes(fk);
+        });
+        if (hit) return tpl;
+      }
+      return null;
+    }
+
+    function extractKeyCodes(txt) {
+      const n = normalizeForFuzzyMatch(txt);
+      return /(68\d{1,2}|1010\d{2,6}|03002984|03002816|002816|m720t|030062|a040500020|dir612|c0401\d{4,6}|0401\d{4,6}|3410sd|apeosport|010057|215)/i.test(n);
+    }
+
+    async function tryDecodeBarcode(canvas) {
+      if (!window.ZXing || !ZXing.BrowserMultiFormatReader) return '';
+      try {
+        const codeReader = new ZXing.BrowserMultiFormatReader();
+        const img = new Image();
+        img.src = canvas.toDataURL('image/png');
+        await new Promise((resolve, reject) => {
+          img.onload = resolve;
+          img.onerror = reject;
+        });
+        const result = await codeReader.decodeFromImageElement(img);
+        return result ? result.getText() : '';
+      } catch (e) {
+        return '';
+      }
+    }
+
+    // ==========================================
+    // 4. 智慧解析與容錯比對代入引擎
+    // ==========================================
+    function parseAndApplyLabelData(ocrText, barcodeVal, fileHintMatch) {
+      const normalized = ocrText
+        .replace(/：/g, ':')
+        .replace(/－/g, '-')
+        .replace(/—/g, '-')
+        .replace(/•/g, '.')
+        .replace(/·/g, '.');
+
+      const compactStr = normalized.replace(/\s+/g, ' ');
+      const fuzzyStr = normalizeForFuzzyMatch(`${ocrText} ${barcodeVal || ''}`);
+
+      let matchedTpl = matchTemplateByFuzzyKeys(`${ocrText} ${barcodeVal || ''}`);
+
+      if (!matchedTpl && barcodeVal) {
+        const bNorm = normalizeForFuzzyMatch(barcodeVal);
+        matchedTpl = KNOWN_ASSET_TEMPLATES.find(t =>
+          t.keys.some(k => bNorm.includes(normalizeForFuzzyMatch(k)))
+        ) || null;
+      }
+
+      if (!matchedTpl && fileHintMatch) {
+        matchedTpl = fileHintMatch;
+      }
+
+      let company = '';
+      let location = '';
+      let name = '';
+      let code = '';
+      let serial = barcodeVal ? barcodeVal.trim() : '';
+      let note = '';
+
+      if (matchedTpl) {
+        company = matchedTpl.company;
+        location = matchedTpl.location;
+        name = matchedTpl.name;
+        code = matchedTpl.code;
+        serial = matchedTpl.serial;
+        note = matchedTpl.note;
+      } else {
+        const ipMatch = compactStr.match(/10[\.\-\s]+10[\.\-\s]+(\d{1,3})[\.\-\s]+(\d{1,3})/);
+        if (ipMatch) note = `IP: 10.10.${ipMatch[1]}.${ipMatch[2]}`;
+
+        if (/麗冠實業/.test(compactStr)) company = '麗冠實業股份有限公司';
+        else if (/(麗冠|客房部|030062)/.test(fuzzyStr)) company = '麗冠';
+        else {
+          const cm = compactStr.match(/(萬甲|時代|台具|浮雲|廣成|FUJIFILM|LENOVO)/i);
+          if (cm) company = cm[1].toUpperCase();
+        }
+
+        const modelMatch = fuzzyStr.match(/(m720t|dir612|3410sd|apeosport)/i);
+        if (modelMatch) {
+          code = modelMatch[1].toUpperCase();
+          if (/M720T/i.test(code)) {
+            name = 'LENOVO M720T 商用桌上型電腦';
+          }
+        }
+
+        const assetIdMatch =
+          compactStr.match(/資產編號[:\s]*([A-Z0-9\-]{6,15})/i) ||
+          fuzzyStr.match(/(c0401\d{4,6})/i);
+        if (assetIdMatch) {
+          serial = assetIdMatch[1].toUpperCase();
+          if (!code) code = serial;
+        } else {
+          const digitsOnlyMatch = fuzzyStr.match(/(0401\d{4,6})/);
+          if (digitsOnlyMatch) {
+            serial = 'C' + digitsOnlyMatch[1];
+            if (!code) code = serial;
+          }
+        }
+        if (!name) {
+          if (/印表機|雷射/.test(compactStr)) {
+            name = '印表機/黑白雷射';
+          } else if (/21\s*[\.,]?\s*5|215|液晶|螢幕|lcd|led/i.test(fuzzyStr)) {
+            name = 'LED液晶螢幕 21.5';
+            if (!note) note = '財產標籤（無條碼）';
+          } else if (serial) {
+            name = '公司資產';
+          }
+        }
+
+        const swMatch = fuzzyStr.match(/68(\d{1,2})/);
+        if (swMatch && Number(swMatch[1]) <= 99) {
+          name = 'DLINK交換機';
+          code = `68-${swMatch[1]}`;
+          serial = `03-002984 (${code})`;
+        }
+
+        const roomCodeMatch = compactStr.match(/(030062[\-\s]*1MF[^\s]*)/i);
+        if (roomCodeMatch) {
+          note = note ? `${note} | ${roomCodeMatch[1]}` : roomCodeMatch[1];
+        }
+
+        if (/客房部/.test(compactStr)) {
+          location = roomCodeMatch ? `客房部 / ${roomCodeMatch[1]}` : '客房部';
+        }
+        if (/1館/.test(compactStr)) {
+          location = location ? `${location} / 麗冠1館、2館` : '麗冠1館、2館';
+        }
+
+        if (!serial) {
+          const snMatch = fuzzyStr.match(/03([a-z0-9]{5,12})/i);
+          if (snMatch) {
+            serial = `03-${snMatch[1].toUpperCase()}`;
+          }
+        }
+      }
+
+      const today = getFormattedDate();
+      document.getElementById('f_serial').value = serial;
+      document.getElementById('f_company').value = company;
+      document.getElementById('f_name').value = name;
+      document.getElementById('f_code').value = code;
+      document.getElementById('f_location').value = location;
+      document.getElementById('f_date').value = today;
+      document.getElementById('f_note').value = note;
+
+      handleScannedResultSave(serial, company, name, code, location, today, note);
+    }
+
+    async function handleScannedResultSave(serial, company, name, code, location, dateStr, note) {
+      if (!serial) {
+        setStatus('⚠️ 未讀到明確序號，請微調角度滑桿或手動輸入序號', 'warn');
+        currentEditingId = null;
+        return;
+      }
+
+      syncConfirmToImportedAssetByCode(serial, code, dateStr);
+
+      const normSerial = normalizeForFuzzyMatch(serial);
+      const existingIndex = inventoryData.findIndex(
+        item => normalizeForFuzzyMatch(item.serial) === normSerial ||
+               item.serial.trim().toLowerCase() === serial.trim().toLowerCase()
+      );
+
+      if (existingIndex !== -1) {
+        const existingItem = inventoryData[existingIndex];
+        existingItem.checked = true;
+        existingItem.date = dateStr;
+        if (company && existingItem.company === '未分類') existingItem.company = company;
+        if (name && existingItem.name === '未知設備') existingItem.name = name;
+        if (code && !existingItem.code) existingItem.code = code;
+        if (location && !existingItem.location) existingItem.location = location;
+        if (note && !existingItem.note.includes(note)) {
+          existingItem.note = existingItem.note ? `${existingItem.note} | ${note}` : note;
+        }
+        if (currentImageDataUrl) {
+          existingItem.hasPhoto = true;
+          existingItem.photoName = currentImageFileName || `${serial}.jpg`;
+          await savePhotoToDB(existingItem.id, existingItem.photoName, currentImageDataUrl);
+        }
+        currentEditingId = existingItem.id;
+        saveToLocal();
+        setStatus(`🚨 【已拍過】重複序號：${existingItem.serial}（已自動打勾並更新照片索引）`, 'duplicate');
+      } else {
+        const newId = 'item_' + Date.now();
+        const hasPhoto = Boolean(currentImageDataUrl);
+        const photoName = hasPhoto ? (currentImageFileName || `${serial}.jpg`) : '';
+        if (hasPhoto) {
+          await savePhotoToDB(newId, photoName, currentImageDataUrl);
+        }
+
+        const newItem = {
+          id: newId,
+          checked: true,
+          date: dateStr,
+          company: company || '未分類',
+          name: name || '未知設備',
+          code: code || '',
+          location: location || '',
+          serial: serial,
+          note: note || '',
+          hasPhoto,
+          photoName
+        };
+        inventoryData.unshift(newItem);
+        currentEditingId = newId;
+        saveToLocal();
+        setStatus(`✅ 新設備已自動代入並儲存打勾：${serial} (${dateStr})`, 'success');
+      }
+    }
+
+    function autoSaveCurrent() {
+      const serial = document.getElementById('f_serial').value.trim();
+      const company = document.getElementById('f_company').value.trim();
+      const name = document.getElementById('f_name').value.trim();
+      const code = document.getElementById('f_code').value.trim();
+      const location = document.getElementById('f_location').value.trim();
+      const dateStr = document.getElementById('f_date').value.trim() || getFormattedDate();
+      const note = document.getElementById('f_note').value.trim();
+
+      if (!serial) return;
+
+      if (currentEditingId) {
+        const idx = inventoryData.findIndex(x => x.id === currentEditingId);
+        if (idx !== -1) {
+          const dup = inventoryData.find((x, i) => i !== idx && x.serial.toLowerCase() === serial.toLowerCase());
+          if (dup) {
+            setStatus(`🚨 【已拍過】序號 ${serial} 已存在於清單中！`, 'duplicate');
+          } else {
+            setStatus(`💾 已自動儲存：${serial}`, 'info');
+          }
+          inventoryData[idx] = {
+            ...inventoryData[idx],
+            checked: true,
+            serial,
+            company,
+            name,
+            code,
+            location,
+            date: dateStr,
+            note
+          };
+          saveToLocal();
+          return;
+        }
+      }
+
+      handleScannedResultSave(serial, company, name, code, location, dateStr, note);
+    }
+
+    function saveNewManual() {
+      const serial = document.getElementById('f_serial').value.trim();
+      if (!serial) {
+        setStatus('⚠️ 請至少輸入「序號」再儲存！', 'warn');
+        return;
+      }
+      currentEditingId = null;
+      handleScannedResultSave(
+        serial,
+        document.getElementById('f_company').value.trim(),
+        document.getElementById('f_name').value.trim(),
+        document.getElementById('f_code').value.trim(),
+        document.getElementById('f_location').value.trim(),
+        document.getElementById('f_date').value.trim() || getFormattedDate(),
+        document.getElementById('f_note').value.trim()
+      );
+    }
+
+    function clearForm() {
+      activeScanJobId++;
+      currentEditingId = null;
+      currentImageDataUrl = '';
+      currentImageFileName = '';
+      currentImageElement = null;
+      syncAngleControls(0);
+      document.getElementById('f_serial').value = '';
+      document.getElementById('f_company').value = '';
+      document.getElementById('f_name').value = '';
+      document.getElementById('f_code').value = '';
+      document.getElementById('f_location').value = '';
+      document.getElementById('f_date').value = getFormattedDate();
+      document.getElementById('f_note').value = '';
+      const pThumb = document.getElementById('previewThumb');
+      const cThumb = document.getElementById('cropThumb');
+      pThumb.src = '';
+      cThumb.src = '';
+      pThumb.classList.add('hidden');
+      cThumb.classList.add('hidden');
+      document.getElementById('ocrProgressText').textContent = '尚未載入照片（支援 ±20° 容錯與多向快掃）';
+      document.getElementById('ocrProgressBar').style.width = '0%';
+      document.getElementById('rawOcrPreview').textContent = '尚未讀取';
+      setStatus('🧹 欄位已清空，請拍攝下一台設備', 'info');
+    }
+
+    // ==========================================
+    // 5. Google 風格一字快查、條列式清單與照片連結檢視
+    // ==========================================
+    function handleGoogleQuickSearch() {
+      const input = document.getElementById('quickSearchInput');
+      const suggestBox = document.getElementById('googleSuggestBox');
+      const kw = (input.value || '').trim();
+
+      renderInventoryList();
+
+      if (!kw) {
+        suggestBox.classList.add('hidden');
+        return;
+      }
+
+      const lowerKw = kw.toLowerCase();
+      const matches = inventoryData.filter(item => {
+        const text = `${item.serial} ${item.name} ${item.code} ${item.company} ${item.location} ${item.note}`.toLowerCase();
+        return text.includes(lowerKw);
+      }).slice(0, 8);
+
+      if (matches.length === 0) {
+        suggestBox.innerHTML = `<div class="px-3 py-2 text-sm text-stone-500 font-bold">找不到包含「${escapeHtml(kw)}」的資產</div>`;
+        suggestBox.classList.remove('hidden');
+        return;
+      }
+
+      suggestBox.innerHTML = matches.map(item => {
+        const label = `${item.serial} ｜ ${item.name} ${item.code} (${item.location || item.company})`;
+        return `
+          <div onclick="pickGoogleSuggestion('${item.id}', '${escapeJsAttr(item.serial)}')"
+            class="px-3 py-2 border-b border-amber-100 hover:bg-amber-100 cursor-pointer flex items-center justify-between text-sm font-bold text-amber-950">
+            <span class="truncate">${highlightKeyword(label, kw)}</span>
+            <span class="text-xs px-1.5 py-0.5 rounded ${item.checked ? 'bg-emerald-600 text-white' : 'bg-stone-200 text-stone-700'} shrink-0 ml-1">
+              ${item.checked ? '✔已拍' : '未拍'}
+            </span>
+          </div>
+        `;
+      }).join('');
+      suggestBox.classList.remove('hidden');
+    }
+
+    function pickGoogleSuggestion(id, serial) {
+      document.getElementById('quickSearchInput').value = serial;
+      document.getElementById('googleSuggestBox').classList.add('hidden');
+      renderInventoryList();
+      selectForNote(id);
+      setStatus(`🔍 已鎖定資產：${serial}`, 'info');
+    }
+
+    function clearQuickSearch() {
+      document.getElementById('quickSearchInput').value = '';
+      document.getElementById('googleSuggestBox').classList.add('hidden');
+      renderInventoryList();
+    }
+
+    function highlightKeyword(text, kw) {
+      const safeText = escapeHtml(text);
+      const safeKw = escapeHtml(kw).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(`(${safeKw})`, 'gi');
+      return safeText.replace(regex, '<mark class="bg-amber-300 text-red-900 font-black px-0.5 rounded">$1</mark>');
+    }
+
+    function updateUI() {
+      const checkedCount = inventoryData.filter(i => i.checked).length;
+      document.getElementById('countBadge').textContent = `已拍 ${checkedCount} / ${inventoryData.length} 筆`;
+      renderInventoryList();
+      populateSerialDropdown();
+    }
+
+    function renderInventoryList() {
+      const container = document.getElementById('inventoryListContainer');
+      const keyword = (document.getElementById('quickSearchInput').value || '').trim().toLowerCase();
+
+      const filtered = inventoryData.filter(item => {
+        if (!keyword) return true;
+        const searchable = `${item.serial} ${item.name} ${item.code} ${item.company} ${item.location} ${item.note}`.toLowerCase();
+        return searchable.includes(keyword);
+      });
+
+      if (filtered.length === 0) {
+        container.innerHTML = `<li class="text-center py-6 text-amber-800 font-bold text-base">📭 目前沒有符合的盤點項目</li>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map((item, idx) => `
+        <li class="px-2 py-2 ${item.checked ? 'bg-amber-50/90' : 'bg-white'} flex items-center gap-2">
+          <input type="checkbox" ${item.checked ? 'checked' : ''} onchange="toggleCheck('${item.id}')"
+            class="w-6 h-6 accent-amber-600 cursor-pointer shrink-0" />
+
+          <div class="flex-1 min-w-0 leading-snug" onclick="selectForNote('${item.id}')">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="text-xs font-black text-amber-700">${idx + 1}.</span>
+              <span class="font-black text-base text-amber-950">${escapeHtml(item.serial)}</span>
+              <span class="text-xs font-bold px-1.5 py-0.2 rounded ${item.checked ? 'bg-emerald-600 text-white' : 'bg-stone-200 text-stone-700'}">
+                ${item.checked ? '✔' + escapeHtml(item.date) : '未盤'}
+              </span>
+            </div>
+            <div class="text-sm font-bold text-stone-800 truncate">
+              ${escapeHtml(item.name)}${item.code ? ' [' + escapeHtml(item.code) + ']' : ''} · ${escapeHtml(item.company)} · ${escapeHtml(item.location || '無位置')}
+            </div>
+            ${item.note ? `<div class="text-xs font-bold text-amber-900 truncate">📝 ${escapeHtml(item.note)}</div>` : ''}
+          </div>
+
+          <div class="flex flex-col items-end gap-1 shrink-0">
+            <a href="javascript:void(0)" onclick="openLocalPhotoLink('${item.id}')"
+              class="text-xs font-black underline ${item.hasPhoto ? 'text-blue-700' : 'text-amber-700'}">
+              ${item.hasPhoto ? '📷看照片' : '📎綁照片'}
+            </a>
+            <button onclick="selectForNote('${item.id}')" class="bg-amber-200 text-amber-950 font-bold px-2 py-0.5 rounded text-xs border border-amber-400">
+              註解
+            </button>
+          </div>
+        </li>
+      `).join('');
+    }
+
+    function toggleCheck(id) {
+      const item = inventoryData.find(x => x.id === id);
+      if (item) {
+        item.checked = !item.checked;
+        if (item.checked && !item.date) item.date = getFormattedDate();
+        saveToLocal();
+        setStatus(`${item.checked ? '☑️ 已打勾' : '⬜ 已取消勾選'}：${item.serial}`, 'info');
+      }
+    }
+
+    async function openLocalPhotoLink(id) {
+      const item = inventoryData.find(x => x.id === id);
+      if (!item) return;
+
+      currentViewerItemId = id;
+      const viewer = document.getElementById('inlinePhotoViewer');
+      const title = document.getElementById('viewerTitle');
+      const imgEl = document.getElementById('viewerImg');
+
+      const record = await getPhotoFromDB(id);
+      if (record && record.dataUrl) {
+        title.textContent = `📷 ${item.serial} (${record.fileName || item.photoName || '本機索引'})`;
+        imgEl.src = record.dataUrl;
+        imgEl.classList.remove('hidden');
+        viewer.classList.remove('hidden');
+        setStatus(`📷 已開啟本機索引照片：${item.serial}`, 'info');
+      } else {
+        title.textContent = `📎 ${item.serial} 尚未綁定本機照片，請按右側「更換本機照片」選取`;
+        imgEl.src = '';
+        imgEl.classList.add('hidden');
+        viewer.classList.remove('hidden');
+        setStatus(`📎 此序號尚未綁定照片，可點選「更換本機照片」索引本機圖檔`, 'warn');
+      }
+    }
+
+    function closeInlinePhotoViewer() {
+      document.getElementById('inlinePhotoViewer').classList.add('hidden');
+      currentViewerItemId = null;
+    }
+
+    function relinkLocalPhoto(event) {
+      const file = event.target.files[0];
+      if (!file || !currentViewerItemId) return;
+
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const img = new Image();
+        img.onload = async function() {
+          const dataUrl = createCompressedDataUrl(img, 960, 0.72);
+          const item = inventoryData.find(x => x.id === currentViewerItemId);
+          if (item) {
+            item.hasPhoto = true;
+            item.photoName = file.name;
+            await savePhotoToDB(item.id, file.name, dataUrl);
+            saveToLocal();
+            openLocalPhotoLink(item.id);
+            setStatus(`✅ 已為 ${item.serial} 綁定本機照片：${file.name}`, 'success');
+          }
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+      event.target.value = '';
+    }
+
+    function batchIndexLocalPhotos(event) {
+      const files = Array.from(event.target.files || []);
+      if (files.length === 0) return;
+
+      let matchedCount = 0;
+      let processed = 0;
+
+      files.forEach(file => {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+          const img = new Image();
+          img.onload = async function() {
+            const dataUrl = createCompressedDataUrl(img, 960, 0.72);
+            const baseName = file.name.replace(/\.[^/.]+$/, '').toLowerCase();
+
+            const target = inventoryData.find(it =>
+              baseName.includes(it.serial.toLowerCase()) ||
+              (it.code && baseName.includes(it.code.toLowerCase()))
+            );
+
+            if (target) {
+              target.hasPhoto = true;
+              target.photoName = file.name;
+              await savePhotoToDB(target.id, file.name, dataUrl);
+              matchedCount++;
+            } else {
+              const newId = 'photo_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+              await savePhotoToDB(newId, file.name, dataUrl);
+              inventoryData.push({
+                id: newId,
+                checked: false,
+                date: getFormattedDate(),
+                company: '本機照片索引',
+                name: file.name,
+                code: '',
+                location: '本機檔案',
+                serial: baseName,
+                note: '由本機檔案批次建立索引',
+                hasPhoto: true,
+                photoName: file.name
+              });
+              matchedCount++;
+            }
+
+            processed++;
+            if (processed === files.length) {
+              saveToLocal();
+              updateCodeStats();
+              setStatus(`🗂️ 已完成 ${matchedCount} 張本機照片檔案索引！`, 'success');
+            }
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+      event.target.value = '';
+    }
+
+    function populateSerialDropdown() {
+      const select = document.getElementById('serialDropdown');
+      const currentVal = select.value;
+      select.innerHTML = `<option value="">-- 下拉選擇序號加註解 (${inventoryData.length}筆) --</option>` +
+        inventoryData.map(item => `
+          <option value="${escapeHtml(item.id)}">
+            ${item.checked ? '✔ ' : '⬜ '}${escapeHtml(item.serial)} - ${escapeHtml(item.name)}
+          </option>
+        `).join('');
+      if (currentVal) select.value = currentVal;
+    }
+
+    function selectForNote(id) {
+      const select = document.getElementById('serialDropdown');
+      select.value = id;
+      loadSelectedSerialNote();
+    }
+
+    function loadSelectedSerialNote() {
+      const id = document.getElementById('serialDropdown').value;
+      const item = inventoryData.find(x => x.id === id);
+      document.getElementById('dropdownNoteInput').value = item ? (item.note || '') : '';
+    }
+
+    function saveDropdownNote() {
+      const id = document.getElementById('serialDropdown').value;
+      if (!id) {
+        setStatus('⚠️ 請先從下拉選單選擇一筆序號！', 'warn');
+        return;
+      }
+      const item = inventoryData.find(x => x.id === id);
+      if (item) {
+        item.note = document.getElementById('dropdownNoteInput').value.trim();
+        saveToLocal();
+        setStatus(`✅ 已更新序號【${item.serial}】的註解！`, 'success');
+      }
+    }
+
+    // ==========================================
+    // 6. 資產表全匯入、資產編號確認打勾與匯出已確認設備編號 Excel
+    // ==========================================
+    function handleAssetExcelImport(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      switchTab('asset');
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const data = new Uint8Array(e.target.result);
+          const wb = XLSX.read(data, { type: 'array', raw: false, defval: '' });
+
+          const newSheets = {};
+          wb.SheetNames.forEach((sheetName) => {
+            const ws = wb.Sheets[sheetName];
+            const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: false });
+            if (!aoa || aoa.length === 0) {
+              newSheets[sheetName] = { headers: [], rows: [] };
+              return;
+            }
+
+            let headerRowIdx = 0;
+            for (let r = 0; r < Math.min(5, aoa.length); r++) {
+              const nonEmptyCount = aoa[r].filter(c => String(c || '').trim() !== '').length;
+              if (nonEmptyCount >= 2) {
+                headerRowIdx = r;
+                break;
+              }
+            }
+
+            const rawHeaders = aoa[headerRowIdx].map((h, cIdx) => {
+              const txt = String(h || '').trim();
+              return txt || `欄位_${cIdx + 1}`;
+            });
+
+            const rows = [];
+            for (let r = headerRowIdx + 1; r < aoa.length; r++) {
+              const rowArr = aoa[r];
+              const hasAnyValue = rowArr.some(c => String(c || '').trim() !== '');
+              if (!hasAnyValue) continue;
+
+              const rawObj = {};
+              rawHeaders.forEach((h, cIdx) => {
+                rawObj[h] = rowArr[cIdx] !== undefined ? String(rowArr[cIdx]) : '';
+              });
+
+              const candidateCode = extractAssetIdFromRowObj(rawObj);
+              const matchedInInventory = candidateCode && inventoryData.some(inv =>
+                inv.serial.toLowerCase() === candidateCode.toLowerCase() ||
+                (inv.code && inv.code.toLowerCase() === candidateCode.toLowerCase()) ||
+                inv.serial.toLowerCase().includes(candidateCode.toLowerCase())
+              );
+
+              rows.push({
+                id: `asset_${sheetName}_${r}_${Date.now()}`,
+                confirmed: Boolean(matchedInInventory),
+                confirmedDate: matchedInInventory ? getFormattedDate() : '',
+                raw: rawObj
+              });
+            }
+
+            newSheets[sheetName] = {
+              headers: rawHeaders,
+              rows
+            };
+          });
+
+          const firstSheet = wb.SheetNames[0] || '';
+          importedAssetWorkbook = {
+            fileName: file.name,
+            activeSheet: firstSheet,
+            sheets: newSheets
+          };
+
+          saveAssetWorkbookToLocal();
+          renderImportedAssetSheet();
+          const totalRows = (newSheets[firstSheet] && newSheets[firstSheet].rows.length) || 0;
+          const confirmedCount = (newSheets[firstSheet] && newSheets[firstSheet].rows.filter(x => x.confirmed).length) || 0;
+          setStatus(`📋 已全匯入「${file.name}」（共 ${totalRows} 筆，已自動比對確認 ${confirmedCount} 筆）`, 'success');
+        } catch (err) {
+          setStatus('❌ 匯入資產表失敗，請確認檔案格式為 .xlsx / .xls / .csv', 'duplicate');
+        }
+      };
+      reader.readAsArrayBuffer(file);
+      event.target.value = '';
+    }
+
+    function extractAssetIdFromRowObj(rawObj) {
+      const keys = Object.keys(rawObj);
+      for (const k of keys) {
+        if (/(資產編號|設備編號|財產編號|編號|序號|代號|asset|serial|code)/i.test(k)) {
+          const val = String(rawObj[k] || '').trim();
+          if (val) return val;
+        }
+      }
+      for (const k of keys) {
+        const val = String(rawObj[k] || '').trim();
+        if (val) return val;
+      }
+      return '';
+    }
+
+    function switchAssetSheet(sheetName) {
+      importedAssetWorkbook.activeSheet = sheetName;
+      saveAssetWorkbookToLocal();
+      renderImportedAssetSheet();
+    }
+
+    function renderImportedAssetSheet() {
+      const container = document.getElementById('assetImportTableContainer');
+      const fileLabel = document.getElementById('assetSourceFileName');
+      const badge = document.getElementById('assetStatsBadge');
+      const sheetSelect = document.getElementById('assetSheetSelect');
+
+      const sheetNames = Object.keys(importedAssetWorkbook.sheets || {});
+      if (!importedAssetWorkbook.fileName || sheetNames.length === 0) {
+        fileLabel.textContent = '尚未匯入資產表';
+        badge.textContent = '資產表 0 筆 / 已確認 0 筆';
+        sheetSelect.classList.add('hidden');
+        container.innerHTML = `
+          <div class="text-center py-8 text-amber-800 font-bold text-sm">
+            📭 尚未匯入資產表，請點上方「全匯入資產表 (.xlsx/.csv)」載入您的 Excel
+          </div>
+        `;
+        return;
+      }
+
+      if (!importedAssetWorkbook.activeSheet || !importedAssetWorkbook.sheets[importedAssetWorkbook.activeSheet]) {
+        importedAssetWorkbook.activeSheet = sheetNames[0];
+      }
+
+      if (sheetNames.length > 1) {
+        sheetSelect.classList.remove('hidden');
+        sheetSelect.innerHTML = sheetNames.map(s =>
+          `<option value="${escapeHtml(s)}" ${s === importedAssetWorkbook.activeSheet ? 'selected' : ''}>工作表：${escapeHtml(s)}</option>`
+        ).join('');
+      } else {
+        sheetSelect.classList.add('hidden');
+      }
+
+      const activeData = importedAssetWorkbook.sheets[importedAssetWorkbook.activeSheet];
+      const headers = activeData.headers || [];
+      const rows = activeData.rows || [];
+      const confirmedCount = rows.filter(r => r.confirmed).length;
+
+      fileLabel.textContent = importedAssetWorkbook.fileName;
+      badge.textContent = `資產表 ${rows.length} 筆 / 已確認 ${confirmedCount} 筆`;
+
+      if (rows.length === 0) {
+        container.innerHTML = `<div class="text-center py-6 text-amber-800 font-bold text-sm">此工作表無資料列</div>`;
+        return;
+      }
+
+      container.innerHTML = rows.map((row, rIdx) => {
+        const primaryId = extractAssetIdFromRowObj(row.raw);
+        const allFieldsHtml = headers.map(h => {
+          const v = row.raw[h] !== undefined ? String(row.raw[h]) : '';
+          return `<span class="inline-block bg-amber-50 border border-amber-200 rounded px-1.5 py-0.5 mr-1 mb-1 text-xs text-stone-800"><strong class="text-amber-950">${escapeHtml(h)}：</strong>${escapeHtml(v)}</span>`;
+        }).join('');
+
+        return `
+          <div class="p-2 rounded-xl border-2 ${row.confirmed ? 'bg-emerald-50 border-emerald-500' : 'bg-white border-amber-200'} flex items-start gap-2">
+            <input type="checkbox" ${row.confirmed ? 'checked' : ''} onchange="toggleAssetRowConfirm('${escapeJsAttr(row.id)}')"
+              class="w-6 h-6 mt-0.5 accent-emerald-600 cursor-pointer shrink-0" />
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center justify-between gap-1 mb-1">
+                <span class="font-black text-sm text-amber-950 truncate">
+                  ${rIdx + 1}. 編號：${escapeHtml(primaryId || '(無編號)')}
+                </span>
+                <span class="text-xs font-black px-2 py-0.5 rounded shrink-0 ${row.confirmed ? 'bg-emerald-600 text-white' : 'bg-stone-200 text-stone-700'}">
+                  ${row.confirmed ? '✔ 已確認 ' + escapeHtml(row.confirmedDate || getFormattedDate()) : '待確認'}
+                </span>
+              </div>
+              <div class="leading-relaxed break-words">
+                ${allFieldsHtml}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function toggleAssetRowConfirm(rowId) {
+      const sheet = importedAssetWorkbook.sheets[importedAssetWorkbook.activeSheet];
+      if (!sheet) return;
+      const target = sheet.rows.find(r => r.id === rowId);
+      if (target) {
+        target.confirmed = !target.confirmed;
+        target.confirmedDate = target.confirmed ? getFormattedDate() : '';
+        saveAssetWorkbookToLocal();
+        renderImportedAssetSheet();
+        const code = extractAssetIdFromRowObj(target.raw);
+        setStatus(`${target.confirmed ? '✔ 已確認資產編號' : '⬜ 已取消確認'}：${code}`, 'info');
+      }
+    }
+
+    function toggleAllAssetConfirm(state) {
+      const sheet = importedAssetWorkbook.sheets[importedAssetWorkbook.activeSheet];
+      if (!sheet || sheet.rows.length === 0) return;
+      const today = getFormattedDate();
+      sheet.rows.forEach(r => {
+        r.confirmed = state;
+        r.confirmedDate = state ? today : '';
+      });
+      saveAssetWorkbookToLocal();
+      renderImportedAssetSheet();
+      setStatus(state ? `✔ 已將本工作表 ${sheet.rows.length} 筆全數打勾確認` : '⬜ 已取消本工作表所有打勾', 'info');
+    }
+
+    function syncConfirmToImportedAssetByCode(serial, code, dateStr) {
+      const sheetNames = Object.keys(importedAssetWorkbook.sheets || {});
+      if (sheetNames.length === 0) return;
+      let changed = false;
+
+      sheetNames.forEach(sName => {
+        const s = importedAssetWorkbook.sheets[sName];
+        if (!s || !Array.isArray(s.rows)) return;
+        s.rows.forEach(row => {
+          const rowCode = extractAssetIdFromRowObj(row.raw).toLowerCase();
+          const rowAllStr = Object.values(row.raw).join(' ').toLowerCase();
+          const sLow = (serial || '').toLowerCase();
+          const cLow = (code || '').toLowerCase();
+
+          if ((rowCode && (sLow.includes(rowCode) || rowCode.includes(sLow) || (cLow && rowCode.includes(cLow)))) ||
+              (cLow && rowAllStr.includes(cLow))) {
+            if (!row.confirmed) {
+              row.confirmed = true;
+              row.confirmedDate = dateStr || getFormattedDate();
+              changed = true;
+            }
+          }
+        });
+      });
+
+      if (changed) {
+        saveAssetWorkbookToLocal();
+        if (!document.getElementById('tab-asset').classList.contains('hidden')) {
+          renderImportedAssetSheet();
+        }
+      }
+    }
+
+    function autoMatchScannedSerials() {
+      const sheet = importedAssetWorkbook.sheets[importedAssetWorkbook.activeSheet];
+      if (!sheet || sheet.rows.length === 0) {
+        setStatus('⚠️ 請先匯入資產表再比對', 'warn');
+        return;
+      }
+      let matched = 0;
+      const today = getFormattedDate();
+      sheet.rows.forEach(row => {
+        const rowCode = extractAssetIdFromRowObj(row.raw).toLowerCase();
+        if (!rowCode) return;
+        const found = inventoryData.some(inv =>
+          inv.serial.toLowerCase().includes(rowCode) ||
+          rowCode.includes(inv.serial.toLowerCase()) ||
+          (inv.code && rowCode.includes(inv.code.toLowerCase()))
+        );
+        if (found) {
+          row.confirmed = true;
+          row.confirmedDate = row.confirmedDate || today;
+          matched++;
+        }
+      });
+      saveAssetWorkbookToLocal();
+      renderImportedAssetSheet();
+      setStatus(`🔗 已比對完成，共自動打勾確認 ${matched} 筆設備編號！`, 'success');
+    }
+
+    function exportConfirmedAssetsExcel() {
+      const sheet = importedAssetWorkbook.sheets[importedAssetWorkbook.activeSheet];
+      if (!sheet || !sheet.rows || sheet.rows.length === 0) {
+        setStatus('⚠️ 尚未匯入資產表資料可匯出', 'warn');
+        return;
+      }
+
+      const confirmedRows = sheet.rows.filter(r => r.confirmed);
+      if (confirmedRows.length === 0) {
+        setStatus('⚠️ 目前沒有「已打勾確認」的設備編號可匯出，請先在清單最前面打勾', 'warn');
+        return;
+      }
+
+      const exportRows = confirmedRows.map(r => {
+        const rowOut = {
+          '盤點確認': '✔ 已確認',
+          '確認日期': r.confirmedDate || getFormattedDate()
+        };
+        sheet.headers.forEach(h => {
+          rowOut[h] = r.raw[h] !== undefined ? r.raw[h] : '';
+        });
+        return rowOut;
+      });
+
+      const ws = XLSX.utils.json_to_sheet(exportRows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, '已確認設備編號');
+      const fileName = `已確認設備編號_${getFormattedDate().replace('/', '')}.xlsx`;
+      XLSX.writeFile(wb, fileName);
+      setStatus(`📤 已匯出 ${confirmedRows.length} 筆「已確認設備編號」Excel：${fileName}`, 'success');
+    }
+
+    // ==========================================
+    // 7. Excel / JSON 整體匯出、JSON 匯入與範本載入
+    // ==========================================
+    function exportToExcel() {
+      if (inventoryData.length === 0) {
+        setStatus('⚠️ 目前沒有資料可匯出', 'warn');
+        return;
+      }
+      const rows = inventoryData.map(item => ({
+        '盤點狀態': item.checked ? '✔ 已拍過' : '未盤點',
+        '盤點日期': item.date,
+        '公司別': item.company,
+        '品名': item.name,
+        '代號': item.code,
+        '位置': item.location,
+        '序號': item.serial,
+        '註解': item.note,
+        '本機照片索引': item.photoName || (item.hasPhoto ? '已索引' : '')
+      }));
+
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, '資產盤點清冊');
+      const fileName = `資產盤點_${getFormattedDate().replace('/', '')}.xlsx`;
+      XLSX.writeFile(wb, fileName);
+      setStatus(`📗 已成功匯出 Excel：${fileName}`, 'success');
+    }
+
+    function exportToJson() {
+      if (inventoryData.length === 0) {
+        setStatus('⚠️ 目前沒有資料可匯出', 'warn');
+        return;
+      }
+      const blob = new Blob([JSON.stringify(inventoryData, null, 2)], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const fileName = `資產盤點_${getFormattedDate().replace('/', '')}.json`;
+      a.href = url;
+      a.download = fileName;
+      a.click();
+      URL.revokeObjectURL(url);
+      setStatus(`📘 已成功匯出 JSON：${fileName}`, 'success');
+    }
+
+    function importJsonFile(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          const list = Array.isArray(parsed)
+            ? parsed
+            : (Array.isArray(parsed.items) ? parsed.items : (Array.isArray(parsed.data) ? parsed.data : null));
+
+          if (!list) {
+            setStatus('❌ JSON 格式不正確，請提供陣列或 items 陣列', 'duplicate');
+            return;
+          }
+
+          let added = 0;
+          let updated = 0;
+          const today = getFormattedDate();
+
+          list.forEach((rawItem, idx) => {
+            const serial = String(rawItem.serial || rawItem['序號'] || rawItem.code || `IMPORT_${idx + 1}`).trim();
+            const normalizedItem = {
+              id: rawItem.id || `imp_${Date.now()}_${idx}`,
+              checked: rawItem.checked !== undefined ? Boolean(rawItem.checked) : (String(rawItem['盤點狀態'] || '').includes('已拍')),
+              date: rawItem.date || rawItem['盤點日期'] || today,
+              company: rawItem.company || rawItem['公司別'] || '未分類',
+              name: rawItem.name || rawItem['品名'] || '未知設備',
+              code: rawItem.code || rawItem['代號'] || '',
+              location: rawItem.location || rawItem['位置'] || '',
+              serial: serial,
+              note: rawItem.note || rawItem['註解'] || '',
+              hasPhoto: Boolean(rawItem.hasPhoto || rawItem.photoName),
+              photoName: rawItem.photoName || rawItem['本機照片索引'] || ''
+            };
+
+            const existingIdx = inventoryData.findIndex(
+              x => x.serial.trim().toLowerCase() === serial.toLowerCase()
+            );
+
+            if (existingIdx !== -1) {
+              inventoryData[existingIdx] = {
+                ...inventoryData[existingIdx],
+                ...normalizedItem,
+                id: inventoryData[existingIdx].id
+              };
+              updated++;
+            } else {
+              inventoryData.unshift(normalizedItem);
+              added++;
+            }
+          });
+
+          saveToLocal();
+          updateCodeStats();
+          setStatus(`📥 已匯入 JSON（新增 ${added} 筆、更新 ${updated} 筆）！`, 'success');
+        } catch (err) {
+          setStatus('❌ 解析 JSON 檔案失敗，請確認檔案編碼與格式', 'duplicate');
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = '';
+    }
+
+    function loadPhotoTemplates() {
+      const today = getFormattedDate();
+      let added = 0;
+      KNOWN_ASSET_TEMPLATES.forEach((t, idx) => {
+        if (!inventoryData.some(x => x.serial === t.serial)) {
+          inventoryData.push({
+            id: `tpl_${idx + 1}`,
+            checked: false,
+            date: today,
+            company: t.company,
+            name: t.name,
+            code: t.code,
+            location: t.location,
+            serial: t.serial,
+            note: t.note,
+            hasPhoto: false,
+            photoName: ''
+          });
+          added++;
+        }
+      });
+      saveToLocal();
+      setStatus(`📥 已匯入 ${added} 筆照片標準範本，拍照掃到即自動打勾！`, 'success');
+    }
+
+    function confirmClearAll() {
+      const btn = document.getElementById('clearAllBtn');
+      if (clearConfirmStep === 0) {
+        clearConfirmStep = 1;
+        btn.textContent = '⚠️ 再按一次確定清空';
+        setStatus('⚠️ 確定要清空本機所有盤點資料與照片索引嗎？請在 4 秒內再按一次', 'warn');
+        clearTimeout(clearConfirmTimer);
+        clearConfirmTimer = setTimeout(() => {
+          clearConfirmStep = 0;
+          btn.textContent = '🗑️ 清空本機紀錄';
+        }, 4000);
+      } else {
+        inventoryData = [];
+        importedAssetWorkbook = { fileName: '', activeSheet: '', sheets: {} };
+        localStorage.removeItem(ASSET_SHEET_STORAGE_KEY);
+        clearPhotoDB();
+        saveToLocal();
+        renderImportedAssetSheet();
+        clearConfirmStep = 0;
+        btn.textContent = '🗑️ 清空本機紀錄';
+        setStatus('🗑️ 已清空本機所有盤點資料、資產表與照片索引', 'info');
+      }
+    }
+
+    // ==========================================
+    // 8. 工具函式：行數統計與 HTML 原始碼下載
+    // ==========================================
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function escapeJsAttr(str) {
+      if (!str) return '';
+      return String(str).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    }
+
+    function updateCodeStats() {
+      const htmlContent = document.documentElement.outerHTML;
+      const lines = htmlContent.split('\n').length;
+      const kb = (new Blob([htmlContent]).size / 1024).toFixed(1);
+      const storageBytes = new Blob([localStorage.getItem(STORAGE_KEY) || '']).size;
+      const storageKb = (storageBytes / 1024).toFixed(2);
+      const photoCount = inventoryData.filter(x => x.hasPhoto).length;
+
+      document.getElementById('lineCountBadge').textContent = `${lines}行 / ${kb}KB`;
+      const statsEl = document.getElementById('codeStatsText');
+      if (statsEl) statsEl.textContent = `共 ${lines} 行 (${kb} KB)`;
+      const storeEl = document.getElementById('storageSizeText');
+      if (storeEl) storeEl.textContent = `文字 ${storageKb} KB (共 ${inventoryData.length} 筆 / 已索引 ${photoCount} 張照片)`;
+    }
+
+    function downloadSelfHtml() {
+      const fullHtml = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+      const blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const fileName = `金輝快速資產盤點_${getFormattedDate().replace('/', '')}.html`;
+      a.href = url;
+      a.download = fileName;
+      a.click();
+      URL.revokeObjectURL(url);
+      setStatus('⬇️ 已下載完整 HTML 原始碼檔案！', 'success');
+    }
+
+    // ==========================================
+    // 9. Google 試算表即時雙向同步引擎 (跨平台一致)
+    // ==========================================
+    const CLOUD_CONFIG_KEY = 'gold_asset_cloud_cfg_v7';
+    let cloudConfig = {
+      sheetId: '1solm5sUwULxfA43pX5Lon8sJd3YkvawLMkiBf7iT9R8',
+      gid: '1797760967',
+      gasUrl: 'https://script.google.com/macros/s/AKfycbzaUMS5_SWP8bQOKWXQSi-uF0tJ7hz1fyLFTUHIh89IDdSpYPtjDZOMbb0TfWGoL6_pjA/exec',
+      autoSync: true
+    };
+    let cloudRowsCache = [];
+    let autoPushTimer = null;
+
+    function loadCloudConfig() {
+      try {
+        const raw = localStorage.getItem(CLOUD_CONFIG_KEY);
+        if (raw) {
+          cloudConfig = { ...cloudConfig, ...JSON.parse(raw) };
+        }
+      } catch (e) {}
+      const idEl = document.getElementById('gsheetIdInput');
+      const gidEl = document.getElementById('gsheetGidInput');
+      const urlEl = document.getElementById('gasWebAppUrlInput');
+      const btnEl = document.getElementById('autoCloudSyncBtn');
+      if (idEl) idEl.value = cloudConfig.sheetId;
+      if (gidEl) gidEl.value = cloudConfig.gid;
+      if (!cloudConfig.gasUrl) cloudConfig.gasUrl = 'https://script.google.com/macros/s/AKfycbzaUMS5_SWP8bQOKWXQSi-uF0tJ7hz1fyLFTUHIh89IDdSpYPtjDZOMbb0TfWGoL6_pjA/exec';
+      if (urlEl) urlEl.value = cloudConfig.gasUrl;
+      if (btnEl) btnEl.textContent = cloudConfig.autoSync ? '🔄 自動同步：開' : '⏸️ 自動同步：關';
+    }
+
+    function saveCloudConfig() {
+      const idEl = document.getElementById('gsheetIdInput');
+      const gidEl = document.getElementById('gsheetGidInput');
+      const urlEl = document.getElementById('gasWebAppUrlInput');
+      if (idEl) cloudConfig.sheetId = idEl.value.trim() || '1solm5sUwULxfA43pX5Lon8sJd3YkvawLMkiBf7iT9R8';
+      if (gidEl) cloudConfig.gid = gidEl.value.trim() || '1797760967';
+      if (urlEl) cloudConfig.gasUrl = urlEl.value.trim();
+      try {
+        localStorage.setItem(CLOUD_CONFIG_KEY, JSON.stringify(cloudConfig));
+      } catch (e) {}
+    }
+
+    function toggleAutoCloudSync() {
+      cloudConfig.autoSync = !cloudConfig.autoSync;
+      saveCloudConfig();
+      const btnEl = document.getElementById('autoCloudSyncBtn');
+      if (btnEl) btnEl.textContent = cloudConfig.autoSync ? '🔄 自動同步：開' : '⏸️ 自動同步：關';
+      setStatus(cloudConfig.autoSync ? '🔄 已開啟自動雲端雙向同步' : '⏸️ 已暫停自動雲端同步', 'info');
+    }
+
+    function toggleGasCodeHelper() {
+      const box = document.getElementById('gasCodeHelperBox');
+      if (box) box.classList.toggle('hidden');
+    }
+
+    function copyGasScriptCode() {
+      const ta = document.getElementById('gasScriptSample');
+      if (!ta) return;
+      ta.select();
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(ta.value).then(() => {
+          setStatus('📋 已複製 Apps Script 程式碼，請貼到試算表部署！', 'success');
+        }).catch(() => {
+          document.execCommand('copy');
+          setStatus('📋 已複製 Apps Script 程式碼！', 'success');
+        });
+      } else {
+        document.execCommand('copy');
+        setStatus('📋 已複製 Apps Script 程式碼！', 'success');
+      }
+    }
+
+    function parseCsvLines(csvText) {
+      const rows = [];
+      let row = [];
+      let cur = '';
+      let inQuotes = false;
+      for (let i = 0; i < csvText.length; i++) {
+        const ch = csvText[i];
+        const next = csvText[i + 1];
+        if (inQuotes) {
+          if (ch === '"' && next === '"') {
+            cur += '"';
+            i++;
+          } else if (ch === '"') {
+            inQuotes = false;
+          } else {
+            cur += ch;
+          }
+        } else {
+          if (ch === '"') {
+            inQuotes = true;
+          } else if (ch === ',') {
+            row.push(cur);
+            cur = '';
+          } else if (ch === '\r' && next === '\n') {
+            row.push(cur);
+            rows.push(row);
+            row = [];
+            cur = '';
+            i++;
+          } else if (ch === '\n' || ch === '\r') {
+            row.push(cur);
+            rows.push(row);
+            row = [];
+            cur = '';
+          } else {
+            cur += ch;
+          }
+        }
+      }
+      if (cur.length > 0 || row.length > 0) {
+        row.push(cur);
+        rows.push(row);
+      }
+      return rows;
+    }
+
+    function loadSheetViaGvizJsonp(sheetId, gid) {
+      return new Promise((resolve, reject) => {
+        const cbName = '__gsheet_gviz_cb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+        const script = document.createElement('script');
+        const timer = setTimeout(() => {
+          cleanup();
+          reject(new Error('Google 試算表 JSONP 連線逾時（請確認試算表開啟「知道連結的人皆可檢視」）'));
+        }, 12000);
+
+        function cleanup() {
+          clearTimeout(timer);
+          try { delete window[cbName]; } catch (e) { window[cbName] = undefined; }
+          if (script.parentNode) script.parentNode.removeChild(script);
+        }
+
+        window[cbName] = function(resp) {
+          cleanup();
+          if (!resp || resp.status === 'error' || !resp.table) {
+            const reason = (resp && resp.errors && resp.errors[0] && resp.errors[0].detailed_message) || '試算表權限或工作表 GID 錯誤';
+            reject(new Error(reason));
+            return;
+          }
+          const cols = (resp.table.cols || []).map((c, idx) => String((c && (c.label || c.id)) || `欄位_${idx + 1}`).trim());
+          const rows = (resp.table.rows || []).map(r => {
+            const cells = (r && r.c) || [];
+            return cols.map((_, cIdx) => {
+              const cell = cells[cIdx];
+              if (!cell) return '';
+              if (cell.f !== undefined && cell.f !== null) return String(cell.f);
+              if (cell.v !== undefined && cell.v !== null) return String(cell.v);
+              return '';
+            });
+          });
+          // 若第一列本身才是中文標題列（gviz 未自動識別標題時）
+          const hasChineseHeaderInCols = cols.some(h => /(資產編號|設備編號|公司別|位置|盤點)/.test(h));
+          if (!hasChineseHeaderInCols && rows.length > 0 && rows[0].some(v => /(資產編號|設備編號|公司別|位置|盤點)/.test(v))) {
+            resolve(rows);
+          } else {
+            resolve([cols, ...rows]);
+          }
+        };
+
+        script.onerror = function() {
+          cleanup();
+          reject(new Error('無法載入 Google 試算表腳本（請確認網路與連結檢視權限）'));
+        };
+
+        const tqx = encodeURIComponent(`out:json;responseHandler:${cbName}`);
+        script.src = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(sheetId)}/gviz/tq?gid=${encodeURIComponent(gid)}&headers=1&tqx=${tqx}&_t=${Date.now()}`;
+        document.body.appendChild(script);
+      });
+    }
+
+    function loadSheetViaGasJsonp(gasUrl, gid) {
+      return new Promise((resolve, reject) => {
+        if (!gasUrl) {
+          reject(new Error('未設定 GAS URL'));
+          return;
+        }
+        const cbName = '__gas_cb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+        const script = document.createElement('script');
+        const timer = setTimeout(() => {
+          cleanup();
+          reject(new Error('GAS 讀取逾時'));
+        }, 12000);
+
+        function cleanup() {
+          clearTimeout(timer);
+          try { delete window[cbName]; } catch (e) { window[cbName] = undefined; }
+          if (script.parentNode) script.parentNode.removeChild(script);
+        }
+
+        window[cbName] = function(data) {
+          cleanup();
+          if (data && data.ok && Array.isArray(data.rows)) {
+            resolve(data.rows);
+          } else {
+            reject(new Error('GAS 未回傳 rows（請更新部署包含 doGet 的腳本）'));
+          }
+        };
+
+        script.onerror = function() {
+          cleanup();
+          reject(new Error('GAS JSONP 載入失敗'));
+        };
+
+        const sep = gasUrl.includes('?') ? '&' : '?';
+        script.src = `${gasUrl}${sep}gid=${encodeURIComponent(gid)}&callback=${cbName}&_t=${Date.now()}`;
+        document.body.appendChild(script);
+      });
+    }
+
+    async function pullFromGoogleSheet(silent = false) {
+      const badge = document.getElementById('cloudSyncStatusBadge');
+      if (badge) badge.textContent = '⏳ 正在透過無 CORS 通道拉取 Google 試算表...';
+      if (!silent) setStatus('☁️ 正在連線 Google 試算表拉取最新資料...', 'info');
+
+      try {
+        let aoa = null;
+        try {
+          aoa = await loadSheetViaGvizJsonp(cloudConfig.sheetId, cloudConfig.gid);
+        } catch (gvizErr) {
+          if (cloudConfig.gasUrl) {
+            aoa = await loadSheetViaGasJsonp(cloudConfig.gasUrl, cloudConfig.gid);
+          } else {
+            throw gvizErr;
+          }
+        }
+
+        if (!aoa || aoa.length < 2) {
+          throw new Error('試算表無有效資料列');
+        }
+
+        const headers = aoa[0].map(h => String(h || '').trim());
+        const idxCompany = headers.indexOf('公司別');
+        const idxEquipCode = headers.indexOf('設備編號');
+        const idxEquipName = headers.indexOf('設備名稱');
+        const idxAssetId = headers.indexOf('資產編號');
+        const idxAssetName = headers.indexOf('資產名稱');
+        const idxSpec = headers.indexOf('資產規格');
+        const idxLoc = headers.indexOf('位置');
+        const idxCheck1 = headers.indexOf('盤點Y');
+        const idxDate1 = headers.indexOf('盤點日');
+        const idxCheck2 = headers.indexOf('實盤Y');
+        const idxDate2 = headers.indexOf('實盤日');
+        const idxNote = headers.indexOf('實盤備註') !== -1 ? headers.indexOf('實盤備註') : headers.indexOf('備註');
+
+        const parsedRows = [];
+        let mergedCount = 0;
+
+        for (let r = 1; r < aoa.length; r++) {
+          const line = aoa[r];
+          if (!line || line.every(c => !String(c || '').trim())) continue;
+
+          const company = idxCompany !== -1 ? String(line[idxCompany] || '').trim() : '';
+          const equipCode = idxEquipCode !== -1 ? String(line[idxEquipCode] || '').trim() : '';
+          const equipName = idxEquipName !== -1 ? String(line[idxEquipName] || '').trim() : '';
+          const assetId = idxAssetId !== -1 ? String(line[idxAssetId] || '').trim() : '';
+          const assetName = idxAssetName !== -1 ? String(line[idxAssetName] || '').trim() : '';
+          const spec = idxSpec !== -1 ? String(line[idxSpec] || '').trim() : '';
+          const location = idxLoc !== -1 ? String(line[idxLoc] || '').trim() : '';
+
+          const c1 = idxCheck1 !== -1 ? String(line[idxCheck1] || '').trim().toUpperCase() : '';
+          const c2 = idxCheck2 !== -1 ? String(line[idxCheck2] || '').trim().toUpperCase() : '';
+          const cloudChecked = (c1 === 'Y' || c1 === 'TRUE' || c1 === '✔' || c2 === 'Y' || c2 === 'TRUE' || c2 === '✔');
+
+          const cloudDate = (idxDate2 !== -1 && String(line[idxDate2] || '').trim())
+            ? String(line[idxDate2] || '').trim()
+            : (idxDate1 !== -1 ? String(line[idxDate1] || '').trim() : '');
+          const cloudNote = idxNote !== -1 ? String(line[idxNote] || '').trim() : '';
+
+          const primarySerial = assetId || equipCode || `ROW_${r + 1}`;
+          const localMatch = inventoryData.find(it =>
+            it.serial.trim().toLowerCase() === primarySerial.toLowerCase() ||
+            (assetId && it.serial.toLowerCase().includes(assetId.toLowerCase()))
+          );
+
+          const effectiveChecked = cloudChecked || Boolean(localMatch && localMatch.checked);
+          const effectiveDate = (localMatch && localMatch.date) || cloudDate || '';
+          const effectiveNote = (localMatch && localMatch.note) || cloudNote || '';
+
+          if (cloudChecked && localMatch && !localMatch.checked) {
+            localMatch.checked = true;
+            if (cloudDate) localMatch.date = cloudDate;
+            mergedCount++;
+          } else if (cloudChecked && !localMatch && assetId) {
+            inventoryData.push({
+              id: `cloud_${r}_${Date.now()}`,
+              checked: true,
+              date: cloudDate || getFormattedDate(),
+              company: company || '雲端同步',
+              name: assetName || equipName || '雲端資產',
+              code: equipCode || assetId,
+              location: location,
+              serial: assetId,
+              note: cloudNote,
+              hasPhoto: false,
+              photoName: ''
+            });
+            mergedCount++;
+          }
+
+          parsedRows.push({
+            rowNum: r + 1,
+            company,
+            equipCode,
+            equipName,
+            assetId,
+            assetName,
+            spec,
+            location,
+            checked: effectiveChecked,
+            date: effectiveDate,
+            note: effectiveNote
+          });
+        }
+
+        cloudRowsCache = parsedRows;
+        if (mergedCount > 0) {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(inventoryData));
+          updateUI();
+        }
+        renderCloudSheetList();
+
+        const nowTime = new Date().toTimeString().slice(0, 8);
+        if (badge) {
+          badge.textContent = `✅ 已同步雲端 ${parsedRows.length} 筆（更新時間 ${nowTime}）`;
+        }
+        if (!silent) {
+          setStatus(`☁️ 已從 Google 試算表拉取 ${parsedRows.length} 筆（合併更新 ${mergedCount} 筆）`, 'success');
+        }
+      } catch (err) {
+        const msg = err && err.message ? err.message : '連線失敗';
+        if (badge) {
+          badge.textContent = `⚠️ 雲端拉取提示：${msg}`;
+        }
+        if (!silent) {
+          setStatus(`⚠️ 雲端拉取未完成：${msg}`, 'warn');
+        }
+      }
+    }
+
+    function renderCloudSheetList() {
+      const container = document.getElementById('cloudSheetListContainer');
+      if (!container) return;
+      const kw = (document.getElementById('cloudSearchInput')?.value || '').trim().toLowerCase();
+
+      if (cloudRowsCache.length === 0) {
+        container.innerHTML = `<div class="text-center py-8 text-amber-800 font-bold text-sm">☁️ 尚無雲端快取資料，請點上方「⬇️ 雲端拉取更新」</div>`;
+        return;
+      }
+
+      const filtered = cloudRowsCache.filter(r => {
+        if (!kw) return true;
+        return `${r.company} ${r.assetId} ${r.assetName} ${r.equipCode} ${r.equipName} ${r.location} ${r.note}`.toLowerCase().includes(kw);
+      });
+
+      if (filtered.length === 0) {
+        container.innerHTML = `<div class="text-center py-6 text-amber-800 font-bold text-sm">找不到符合「${escapeHtml(kw)}」的雲端資產</div>`;
+        return;
+      }
+
+      const displaySlice = filtered.slice(0, 200);
+      container.innerHTML = displaySlice.map(r => `
+        <div class="p-2 rounded-xl border ${r.checked ? 'bg-emerald-50 border-emerald-500' : 'bg-white border-amber-200'} flex items-center gap-2">
+          <input type="checkbox" ${r.checked ? 'checked' : ''} onchange="toggleCloudRowCheck(${r.rowNum})"
+            class="w-6 h-6 accent-emerald-600 cursor-pointer shrink-0" />
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center justify-between gap-1">
+              <span class="font-black text-sm text-amber-950 truncate">
+                ${escapeHtml(r.assetId || r.equipCode || '無編號')} · ${escapeHtml(r.assetName || r.equipName || '')}
+              </span>
+              <span class="text-xs font-black px-1.5 py-0.5 rounded shrink-0 ${r.checked ? 'bg-emerald-600 text-white' : 'bg-stone-200 text-stone-700'}">
+                ${r.checked ? '✔ ' + escapeHtml(r.date || getFormattedDate()) : '未盤'}
+              </span>
+            </div>
+            <div class="text-xs font-bold text-stone-700 truncate">
+              公司：${escapeHtml(r.company)} ｜ 設備(${escapeHtml(r.equipCode)})：${escapeHtml(r.equipName)} ｜ 位置：${escapeHtml(r.location || '無')}
+            </div>
+            ${r.note ? `<div class="text-xs font-bold text-amber-900 truncate">📝 ${escapeHtml(r.note)}</div>` : ''}
+          </div>
+        </div>
+      `).join('') + (filtered.length > 200 ? `<div class="text-center py-2 text-xs font-bold text-amber-800">僅顯示前 200 筆（共 ${filtered.length} 筆，請輸入關鍵字精準篩選）</div>` : '');
+    }
+
+    function toggleCloudRowCheck(rowNum) {
+      const target = cloudRowsCache.find(r => r.rowNum === rowNum);
+      if (!target) return;
+      target.checked = !target.checked;
+      target.date = target.checked ? (target.date || getFormattedDate()) : '';
+
+      const key = (target.assetId || target.equipCode || '').trim();
+      if (key) {
+        const existingIdx = inventoryData.findIndex(it => it.serial.trim().toLowerCase() === key.toLowerCase());
+        if (existingIdx !== -1) {
+          inventoryData[existingIdx].checked = target.checked;
+          if (target.checked) inventoryData[existingIdx].date = target.date;
+        } else if (target.checked) {
+          inventoryData.unshift({
+            id: `cloud_chk_${rowNum}_${Date.now()}`,
+            checked: true,
+            date: target.date,
+            company: target.company || '麗冠',
+            name: target.assetName || target.equipName || '雲端資產',
+            code: target.equipCode || key,
+            location: target.location || '',
+            serial: key,
+            note: target.note || '',
+            hasPhoto: false,
+            photoName: ''
+          });
+        }
+        saveToLocal();
+      }
+      renderCloudSheetList();
+    }
+
+    function scheduleAutoCloudPush() {
+      if (!cloudConfig.autoSync || !cloudConfig.gasUrl) return;
+      clearTimeout(autoPushTimer);
+      autoPushTimer = setTimeout(() => {
+        pushToGoogleSheet(true);
+      }, 1200);
+    }
+
+    async function pushToGoogleSheet(silent = false) {
+      const badge = document.getElementById('cloudSyncStatusBadge');
+      if (!cloudConfig.gasUrl) {
+        if (badge) {
+          badge.textContent = '⚠️ 尚未填寫 Apps Script 網址，請點右側「📜 查看試算表寫回腳本」設定一次即可跨平台寫回';
+        }
+        if (!silent) {
+          setStatus('⚠️ 請先在「☁️ 雲端同步」貼上 Apps Script 網址，才能即時寫回 Google 試算表', 'warn');
+        }
+        return;
+      }
+
+      if (badge) badge.textContent = '⏳ 正在寫回 Google 試算表...';
+      if (!silent) setStatus('⬆️ 正在將盤點勾選與備註寫回 Google 試算表...', 'info');
+
+      try {
+        const payload = {
+          sheetId: cloudConfig.sheetId,
+          gid: cloudConfig.gid,
+          updatedAt: new Date().toISOString(),
+          items: inventoryData.map(it => ({
+            serial: it.serial,
+            code: it.code,
+            company: it.company,
+            name: it.name,
+            location: it.location,
+            checked: Boolean(it.checked),
+            date: it.date,
+            note: it.note
+          }))
+        };
+
+        await fetch(cloudConfig.gasUrl, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        });
+
+        const nowTime = new Date().toTimeString().slice(0, 8);
+        if (badge) badge.textContent = `✅ 已即時寫回雲端（${nowTime}）`;
+        if (!silent) setStatus(`✅ 已即時同步寫回 Google 試算表（共送出 ${inventoryData.length} 筆狀態）！`, 'success');
+      } catch (err) {
+        const msg = err && err.message ? err.message : '網路錯誤';
+        if (badge) badge.textContent = `❌ 雲端寫回失敗：${msg}`;
+        if (!silent) setStatus(`❌ 雲端寫回失敗：${msg}`, 'duplicate');
+      }
+    }
+
+  </script>
+</body>
+</html>
