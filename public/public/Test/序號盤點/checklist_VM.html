@@ -1,0 +1,3664 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>金輝快速資產盤點系統 vJ（雲端為主 × 換電腦先抓再更 × 零本地Excel衝突）</title>
+  <!-- 外部依賴套件與版本 -->
+  <!-- Tailwind CSS v3.4.17 -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Tesseract.js v5.1.1 (OCR 文字辨識) -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+  <!-- ZXing Library v0.21.3 (一維/二維條碼掃描) -->
+  <script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
+  <!-- SheetJS xlsx v0.18.5 (Excel 匯入與匯出) -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- Noto Sans TC 字型 -->
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
+
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: 'Noto Sans TC', sans-serif;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      max-width: 100vw;
+      overflow-x: hidden;
+      background: linear-gradient(135deg, #FFFDF5 0%, #FEF3C7 45%, #FDE68A 100%);
+      color: #451A03;
+      min-height: 100vh;
+    }
+    .gold-card {
+      background: rgba(255, 255, 255, 0.96);
+      border: 2px solid #F59E0B;
+      box-shadow: 0 4px 14px rgba(217, 119, 6, 0.18);
+      border-radius: 14px;
+    }
+    .gold-header {
+      background: linear-gradient(90deg, #F59E0B 0%, #FBBF24 50%, #D97706 100%);
+      color: #FFFFFF;
+      text-shadow: 0 1px 2px rgba(120, 53, 15, 0.45);
+    }
+    .gold-btn {
+      background: linear-gradient(180deg, #FBBF24 0%, #D97706 100%);
+      color: #FFFFFF;
+      font-weight: 700;
+      border: 1px solid #B45309;
+      box-shadow: 0 3px 6px rgba(180, 83, 9, 0.25);
+      transition: transform 0.1s ease;
+    }
+    .gold-btn:active {
+      transform: scale(0.97);
+    }
+    .tab-active {
+      background: linear-gradient(180deg, #D97706 0%, #B45309 100%);
+      color: #FFFFFF !important;
+      border-bottom: 4px solid #78350F;
+    }
+    .tab-inactive {
+      background: #FEF3C7;
+      color: #92400E;
+      border-bottom: 2px solid #F59E0B;
+    }
+    .scroll-panel {
+      height: calc(100vh - 335px);
+      min-height: 200px;
+      overflow-y: auto;
+      overflow-x: hidden;
+    }
+    .asset-table-panel {
+      height: calc(100vh - 365px);
+      min-height: 190px;
+      overflow: auto;
+    }
+    .large-input {
+      font-size: 1.05rem;
+      padding: 8px 10px;
+      border: 2px solid #F59E0B;
+      border-radius: 10px;
+      background: #FFFBEB;
+      color: #451A03;
+      width: 100%;
+    }
+    .large-input:focus {
+      outline: none;
+      border-color: #B45309;
+      background: #FFFFFF;
+    }
+    .google-suggest-box {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 100%;
+      z-index: 40;
+      background: #FFFFFF;
+      border: 2px solid #D97706;
+      border-top: none;
+      border-radius: 0 0 12px 12px;
+      box-shadow: 0 8px 20px rgba(120, 53, 15, 0.25);
+      max-height: 210px;
+      overflow-y: auto;
+    }
+    .status-banner {
+      min-height: 42px;
+      transition: background-color 0.2s ease, border-color 0.2s ease;
+    }
+    .upload-time-bar {
+      min-height: 30px;
+      background: linear-gradient(90deg, #FEF3C7 0%, #FDE68A 50%, #FEF3C7 100%);
+      border: 1.5px solid #D97706;
+      color: #78350F;
+    }
+    .fixed-preview-slot {
+      min-height: 86px;
+    }
+    .thumb-placeholder {
+      background: repeating-linear-gradient(
+        45deg,
+        #FEF3C7,
+        #FEF3C7 6px,
+        #FDE68A 6px,
+        #FDE68A 12px
+      );
+    }
+  </style>
+</head>
+<body class="flex flex-col justify-between">
+
+  <!-- 頂部固定區：標題 + 集中操作按鈕列 + 上傳時間 Bar + 狀態列 + 分頁列 -->
+  <div class="sticky top-0 z-30 bg-amber-50/95 backdrop-blur-sm shadow-md pb-1.5">
+    <header class="gold-header px-3 py-1.5">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="text-xl">🏆</span>
+          <div>
+            <h1 class="text-base font-black tracking-wide leading-tight">金輝快速資產盤點 vJ（雲端為主）</h1>
+            <p class="text-xs font-bold text-amber-100">以雲端試算表為唯一主檔・換電腦自動先抓雲端再寫回・<span id="todayStr"></span></p>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span id="countBadge" class="bg-white text-amber-900 font-black px-2 py-0.5 rounded-full text-xs shadow">
+            已拍 0 筆
+          </span>
+          <button type="button" onclick="downloadSelfHtml()" title="下載本系統HTML原始碼" class="bg-amber-900 text-amber-100 px-2 py-1 rounded-lg text-xs font-bold border border-amber-300">
+            ⬇HTML
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- 集中式主要操作按鈕列（精巧緊湊版） -->
+    <div class="grid grid-cols-4 gap-1 px-2 pt-1">
+      <label class="gold-btn py-1 px-1 rounded-lg text-center text-[11px] sm:text-xs cursor-pointer flex items-center justify-center gap-0.5">
+        <span>📸拍照掃碼</span>
+        <input type="file" id="cameraInput" accept="image/*" capture="environment" class="hidden" onchange="handleImageUpload(event)" />
+      </label>
+      <label class="bg-amber-100 border border-amber-500 text-amber-950 font-bold py-1 px-1 rounded-lg text-center text-[11px] sm:text-xs cursor-pointer flex items-center justify-center gap-0.5">
+        <span>🖼️選照片</span>
+        <input type="file" id="galleryInput" accept="image/*" class="hidden" onchange="handleImageUpload(event)" />
+      </label>
+      <label class="bg-amber-200 border border-amber-600 text-amber-950 font-bold py-1 px-1 rounded-lg text-center text-[11px] sm:text-xs cursor-pointer flex items-center justify-center gap-0.5">
+        <span>📥匯入JSON</span>
+        <input type="file" id="topJsonInput" accept=".json" class="hidden" onchange="importJsonFile(event)" />
+      </label>
+      <button type="button" onclick="clearForm()" class="bg-stone-200 text-stone-800 font-bold py-1 px-1 rounded-lg text-[11px] sm:text-xs border border-stone-400">
+        🧹清空重拍
+      </button>
+    </div>
+
+    <!-- 上傳時間 Bar -->
+    <div id="uploadTimeBar" class="upload-time-bar mx-2 mt-1.5 px-3 py-1 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-between gap-2">
+      <div class="flex items-center gap-1.5 min-w-0">
+        <span>🕒 上傳時間：</span>
+        <span id="lastUploadTimeText" class="font-black text-amber-950 truncate">尚未上傳照片或檔案</span>
+      </div>
+      <span id="lastUploadFileBadge" class="text-xs bg-white/80 border border-amber-400 px-2 py-0.5 rounded text-amber-900 shrink-0 truncate max-w-[160px]">
+        無檔案
+      </span>
+    </div>
+
+    <!-- 前端即時狀態提示區 -->
+    <div id="statusBar" class="status-banner mx-2 mt-1.5 px-3 py-1.5 rounded-xl bg-amber-100 border-2 border-amber-400 text-amber-950 font-bold text-sm sm:text-base flex items-center justify-between">
+      <span id="statusText" class="truncate">☁️ 以雲端試算表為唯一主檔，換電腦自動先拉取雲端最新狀態再更新！</span>
+      <span id="lineCountBadge" class="text-xs bg-amber-200 px-2 py-0.5 rounded text-amber-900 shrink-0 ml-1"></span>
+    </div>
+
+    <!-- 五大功能分頁導覽列（含資產表核對＋備註意見＋匯出入，並以雲端為主、換電腦先抓再更） -->
+    <nav class="grid grid-cols-5 gap-1 px-2 mt-1">
+      <button type="button" id="tabBtn-scan" onclick="switchTab('scan')" class="tab-active py-1 rounded-t-lg font-bold text-[11px] sm:text-xs text-center">
+        📷 拍照盤點
+      </button>
+      <button type="button" id="tabBtn-list" onclick="switchTab('list')" class="tab-inactive py-1 rounded-t-lg font-bold text-[11px] sm:text-xs text-center">
+        ☑️ 條列清單
+      </button>
+      <button type="button" id="tabBtn-asset" onclick="switchTab('asset')" class="tab-inactive py-1 rounded-t-lg font-bold text-[11px] sm:text-xs text-center">
+        📋 資產表核對
+      </button>
+      <button type="button" id="tabBtn-cloud" onclick="switchTab('cloud')" class="tab-inactive py-1 rounded-t-lg font-bold text-[11px] sm:text-xs text-center">
+        ☁️ 雲端主檔
+      </button>
+      <button type="button" id="tabBtn-export" onclick="switchTab('export')" class="tab-inactive py-1 rounded-t-lg font-bold text-[11px] sm:text-xs text-center">
+        📤 備份/照片庫
+      </button>
+    </nav>
+  </div>
+
+  <!-- 主內容區 -->
+  <main class="px-2 pb-2 flex-1">
+
+    <!-- 分頁 1：拍照掃碼、容錯角度調整與快速確認 -->
+    <section id="tab-scan" class="gold-card p-2.5 space-y-2">
+      <div id="previewBox" class="fixed-preview-slot bg-amber-50 border border-amber-300 rounded-xl p-2 space-y-1.5">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex gap-1 shrink-0">
+            <div class="w-12 h-12 rounded-lg border border-amber-400 thumb-placeholder overflow-hidden flex items-center justify-center">
+              <img id="previewThumb" class="w-full h-full object-cover hidden" alt="" />
+            </div>
+            <div class="w-12 h-12 rounded-lg border-2 border-red-400 thumb-placeholder overflow-hidden flex items-center justify-center">
+              <img id="cropThumb" class="w-full h-full object-contain bg-white hidden" alt="" />
+            </div>
+          </div>
+          <div class="flex-1 text-xs font-bold text-amber-900 min-w-0">
+            <div class="flex items-center justify-between">
+              <span id="ocrProgressText" class="truncate">尚未載入照片（切分白底貼紙字與條碼，自動強化模糊對比）</span>
+              <span id="angleBadge" class="bg-amber-200 text-amber-950 px-1.5 py-0.5 rounded font-black ml-1 shrink-0">0°</span>
+            </div>
+            <div class="w-full bg-amber-200 rounded-full h-2 mt-1">
+              <div id="ocrProgressBar" class="bg-amber-600 h-2 rounded-full transition-all duration-150" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 角度微調控制列 -->
+        <div class="flex items-center gap-1.5 pt-0.5">
+          <button type="button" onclick="adjustAngle(-15)" class="bg-amber-200 text-amber-950 font-black px-2 py-1 rounded text-xs border border-amber-400 shrink-0">-15°</button>
+          <button type="button" onclick="adjustAngle(15)" class="bg-amber-200 text-amber-950 font-black px-2 py-1 rounded text-xs border border-amber-400 shrink-0">+15°</button>
+          <button type="button" onclick="adjustAngle(90)" class="bg-amber-200 text-amber-950 font-black px-2 py-1 rounded text-xs border border-amber-400 shrink-0">+90°</button>
+          <input type="range" id="angleSlider" min="0" max="360" step="5" value="0" oninput="onSliderAngleChange(this.value)" class="flex-1 accent-amber-600 h-2" />
+          <button type="button" onclick="scanAllAnglesNow()" class="bg-amber-600 text-white font-bold px-2 py-1 rounded text-xs shrink-0 shadow">
+            🧭 全向重讀
+          </button>
+        </div>
+
+        <div id="rawOcrBox" class="text-xs text-stone-600 bg-white px-2 py-1 rounded border border-amber-200 truncate">
+          讀出字元：<span id="rawOcrPreview">尚未讀取</span>
+        </div>
+      </div>
+
+      <!-- 辨識結果表單 -->
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label for="f_serial" class="block text-sm font-black text-amber-900 mb-0.5">序號 / 資產編號 *</label>
+          <input type="text" id="f_serial" class="large-input font-black text-red-800" placeholder="自動帶入序號" oninput="autoSaveCurrent()" />
+        </div>
+        <div>
+          <label for="f_company" class="block text-sm font-black text-amber-900 mb-0.5">公司別</label>
+          <input type="text" id="f_company" class="large-input" placeholder="如：麗冠" oninput="autoSaveCurrent()" />
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label for="f_name" class="block text-sm font-black text-amber-900 mb-0.5">品名</label>
+          <input type="text" id="f_name" class="large-input" placeholder="如：DLINK交換機" oninput="autoSaveCurrent()" />
+        </div>
+        <div>
+          <label for="f_code" class="block text-sm font-black text-amber-900 mb-0.5">代號 / 型號</label>
+          <input type="text" id="f_code" class="large-input" placeholder="如：68-10" oninput="autoSaveCurrent()" />
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label for="f_location" class="block text-sm font-black text-amber-900 mb-0.5">位置 / 部門</label>
+          <input type="text" id="f_location" class="large-input" placeholder="如：客房部 / 麗冠1館、2館" oninput="autoSaveCurrent()" />
+        </div>
+        <div>
+          <label for="f_date" class="block text-sm font-black text-amber-900 mb-0.5">盤點日期 (MM/DD)</label>
+          <input type="text" id="f_date" class="large-input font-bold" readonly />
+        </div>
+      </div>
+
+      <div>
+        <label for="f_note" class="block text-sm font-black text-amber-900 mb-0.5">快速註解 (IP / 密碼 / 狀態)</label>
+        <input type="text" id="f_note" class="large-input" placeholder="自動抓取 IP 或手動補充..." oninput="autoSaveCurrent()" />
+      </div>
+
+      <div class="grid grid-cols-2 gap-1.5 pt-0.5">
+        <button type="button" onclick="saveNewManual()" class="gold-btn py-1.5 rounded-lg text-xs sm:text-sm">
+          💾 確認儲存 / 新增
+        </button>
+        <button type="button" onclick="clearForm()" class="bg-stone-200 text-stone-800 font-bold py-1.5 rounded-lg text-xs sm:text-sm border border-stone-400">
+          🧹 清空準備下一拍
+        </button>
+      </div>
+    </section>
+
+    <!-- 分頁 2：條列式資產盤點清單 -->
+    <section id="tab-list" class="gold-card p-2.5 hidden space-y-2">
+      <div class="bg-amber-50 p-2 rounded-xl border border-amber-400 space-y-1.5">
+        <div class="relative">
+          <div class="flex gap-1.5">
+            <input type="text" id="quickSearchInput" class="large-input text-base py-1.5 pr-8"
+              placeholder="🔍 Google式一字快查 (打1字即時提示)..."
+              oninput="handleGoogleQuickSearch()"
+              onfocus="handleGoogleQuickSearch()" />
+            <button type="button" onclick="clearQuickSearch()" class="bg-amber-200 text-amber-950 font-bold px-2.5 py-1 rounded-lg text-xs shrink-0">
+              清除
+            </button>
+          </div>
+          <div id="googleSuggestBox" class="google-suggest-box hidden"></div>
+        </div>
+
+        <div class="flex gap-1.5 items-center">
+          <select id="serialDropdown" class="large-input text-base py-1.5 font-bold flex-1" onchange="loadSelectedSerialNote()">
+            <option value="">-- 下拉選擇序號加註解 --</option>
+          </select>
+        </div>
+        <div class="flex gap-1.5">
+          <input type="text" id="dropdownNoteInput" class="large-input text-base py-1.5 flex-1" placeholder="輸入該序號的新註解..." />
+          <button type="button" onclick="saveDropdownNote()" class="gold-btn px-2.5 py-1 rounded-lg text-xs sm:text-sm shrink-0">
+            儲存註解
+          </button>
+        </div>
+      </div>
+
+      <div id="inlinePhotoViewer" class="hidden bg-amber-100 border-2 border-amber-600 rounded-xl p-2 space-y-1.5">
+        <div class="flex items-center justify-between">
+          <span id="viewerTitle" class="text-sm font-black text-amber-950 truncate">📷 本機照片預覽</span>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <label class="bg-amber-600 text-white text-xs font-bold px-2 py-1 rounded cursor-pointer">
+              🔄 更換本機照片
+              <input type="file" accept="image/*" class="hidden" onchange="relinkLocalPhoto(event)" />
+            </label>
+            <button type="button" onclick="closeInlinePhotoViewer()" class="bg-stone-700 text-white text-xs font-bold px-2.5 py-1 rounded">
+              ✖ 關閉
+            </button>
+          </div>
+        </div>
+        <div class="flex justify-center bg-white rounded-lg p-1 border border-amber-300">
+          <img id="viewerImg" class="max-h-48 object-contain rounded" alt="資產本機照片" />
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl border border-amber-400 overflow-hidden">
+        <div class="bg-amber-200 px-2.5 py-1 text-xs font-black text-amber-950 flex items-center justify-between border-b border-amber-400">
+          <span>✔ 勾選 ｜ 序號 / 品名代號 / 公司位置</span>
+          <span>日期 / 照片連結</span>
+        </div>
+        <ul id="inventoryListContainer" class="scroll-panel divide-y divide-amber-200 m-0 p-0 list-none"></ul>
+      </div>
+    </section>
+
+    <!-- 分頁 3：雲端資產清單核對（以雲端為主、免匯入本機Excel、查看已盤/未盤＋更新備註＋匯出Excel） -->
+    <section id="tab-asset" class="gold-card p-2.5 hidden space-y-2">
+      <div class="bg-amber-50 p-2 rounded-xl border border-amber-400 space-y-1.5">
+        <div class="flex items-center justify-between gap-1.5 flex-wrap">
+          <h2 class="text-sm sm:text-base font-black text-amber-950">📋 雲端資產清單核對（已盤/未盤＋備註意見＋匯出Excel）</h2>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <button type="button" onclick="pullFromGoogleSheet(false, { preserveLocalDirty: true })" class="gold-btn py-1 px-2 rounded-lg text-[11px] sm:text-xs shrink-0">
+              ☁️ 重新抓雲端
+            </button>
+            <button type="button" onclick="exportCloudAssetAuditExcel()" class="bg-emerald-700 text-white font-bold py-1 px-2 rounded-lg text-[11px] sm:text-xs border border-emerald-900 shrink-0">
+              📤 匯出資產表 Excel
+            </button>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between gap-1.5 flex-wrap pt-0.5">
+          <span id="cloudAssetAuditSummary" class="text-xs font-black bg-amber-200 text-amber-950 px-2 py-1 rounded">
+            已盤 0 / 0 筆（以雲端主檔為準）
+          </span>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <select id="cloudAssetFilterStatus" onchange="renderCloudAssetAuditTable()" class="text-xs font-bold bg-white border border-amber-500 rounded px-2 py-1 text-amber-950">
+              <option value="all">全部資產</option>
+              <option value="checked">只看已盤點 (✔)</option>
+              <option value="unchecked">只看未盤點</option>
+            </select>
+            <input type="text" id="cloudAssetSearchInput" placeholder="搜尋編號/名稱/位置/備註..."
+              oninput="renderCloudAssetAuditTable()"
+              class="text-xs font-bold bg-white border border-amber-500 rounded px-2 py-1 text-amber-950 w-40 sm:w-48" />
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl border border-amber-400 overflow-hidden">
+        <div class="asset-table-panel">
+          <table id="cloudAssetAuditTable" class="w-full border-collapse text-left">
+            <tbody>
+              <tr>
+                <td class="p-6 text-center text-amber-800 font-bold text-sm">☁️ 正在載入雲端資產清單，或請點上方「☁️ 重新抓雲端」</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 分頁 4：Excel / JSON 整體匯出 -->
+    <section id="tab-export" class="gold-card p-3 hidden space-y-2.5">
+      <div class="bg-amber-50 p-2.5 rounded-xl border border-amber-400 space-y-2">
+        <h2 class="text-base font-black text-amber-950">📊 整體盤點資料匯出 / 匯入 JSON</h2>
+        <p class="text-xs font-bold text-amber-800">包含已盤點打勾狀態、日期(MM/DD)、公司別、品名、代號、位置、序號、註解與本機照片檔名索引。</p>
+        <div class="grid grid-cols-3 gap-1.5">
+          <button type="button" onclick="exportToExcel()" class="gold-btn py-1.5 rounded-lg text-xs flex items-center justify-center gap-1">
+            📗 匯出 Excel
+          </button>
+          <button type="button" onclick="exportToJson()" class="bg-amber-700 text-white font-bold py-1.5 rounded-lg text-xs border border-amber-900 flex items-center justify-center gap-1">
+            📘 匯出 JSON
+          </button>
+          <label class="bg-emerald-600 text-white font-bold py-1.5 rounded-lg text-xs border border-emerald-800 text-center cursor-pointer flex items-center justify-center gap-1">
+            <span>📥 匯入 JSON</span>
+            <input type="file" accept=".json" class="hidden" onchange="importJsonFile(event)" />
+          </label>
+        </div>
+      </div>
+
+      <div class="bg-amber-50 p-2.5 rounded-xl border border-amber-400 space-y-2">
+        <h2 class="text-base font-black text-amber-950">📋 範本與本機檔案索引</h2>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" onclick="loadPhotoTemplates()" class="bg-amber-200 text-amber-950 font-black py-2 px-2 rounded-xl text-sm border border-amber-500">
+            📥 載入照片範本(18筆)
+          </button>
+          <label class="bg-amber-200 text-amber-950 font-black py-2 px-2 rounded-xl text-sm border border-amber-500 text-center cursor-pointer flex items-center justify-center">
+            📂 匯入 JSON 檔
+            <input type="file" accept=".json" class="hidden" onchange="importJsonFile(event)" />
+          </label>
+        </div>
+        <div>
+          <label class="w-full bg-amber-100 text-amber-950 font-black py-2 px-2 rounded-xl text-sm border-2 border-dashed border-amber-600 text-center cursor-pointer flex items-center justify-center gap-1">
+            🗂️ 批次選取本機照片建立索引 (可多選檔案)
+            <input type="file" accept="image/*" multiple class="hidden" onchange="batchIndexLocalPhotos(event)" />
+          </label>
+        </div>
+        <div class="pt-1.5 border-t border-amber-300 flex items-center justify-between">
+          <span class="text-xs font-bold text-red-700">清除本機所有資料（連按兩下）：</span>
+          <button type="button" id="clearAllBtn" onclick="confirmClearAll()" class="bg-red-600 text-white font-bold px-3 py-1 rounded-lg text-xs">
+            🗑️ 清空本機紀錄
+          </button>
+        </div>
+      </div>
+
+      <div class="text-xs font-bold text-amber-900 bg-white p-2 rounded-xl border border-amber-300 space-y-0.5">
+        <div>💾 本機資料與照片索引：<span id="storageSizeText">計算中...</span></div>
+        <div>📐 系統程式規模：<span id="codeStatsText">計算中...</span></div>
+      </div>
+    </section>
+
+    <!-- 分頁 5：Google Sheets 雲端即時雙向同步 -->
+    <section id="tab-cloud" class="gold-card p-2.5 hidden space-y-2">
+      <div class="bg-amber-50 p-2 rounded-xl border border-amber-400 space-y-1.5">
+        <div class="flex items-center justify-between gap-1 flex-wrap">
+          <h2 class="text-sm sm:text-base font-black text-amber-950">☁️ Google 試算表唯一主檔（先抓雲端再更新）</h2>
+          <span id="syncModePill" class="text-xs font-black bg-emerald-700 text-white px-2 py-0.5 rounded">模式：雲端唯一主檔</span>
+          <a href="https://docs.google.com/spreadsheets/d/1solm5sUwULxfA43pX5Lon8sJd3YkvawLMkiBf7iT9R8/edit?gid=1797760967#gid=1797760967" target="_blank" rel="noopener"
+            class="bg-emerald-700 text-white text-xs font-bold px-2 py-1 rounded-lg shrink-0">
+            🔗 開啟試算表
+          </a>
+        </div>
+        <div class="bg-emerald-50 border border-emerald-400 rounded-lg px-2 py-1 text-xs font-bold text-emerald-950">
+          🔄 跨電腦一致流程：開頁 / 換電腦時<strong>自動先抓雲端最新狀態</strong>，每次拍照或勾選更新前也會<strong>自動先抓雲端合併再寫回</strong>，絕不覆蓋別台電腦進度。
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+          <div>
+            <label class="block text-xs font-black text-amber-900 mb-0.5">目標試算表 ID 與工作表 GID (預設已綁定資產清單)</label>
+            <div class="flex gap-1">
+              <input type="text" id="gsheetIdInput" value="1solm5sUwULxfA43pX5Lon8sJd3YkvawLMkiBf7iT9R8"
+                class="large-input text-xs py-1 px-2 font-mono flex-1" oninput="saveCloudConfig()" />
+              <input type="text" id="gsheetGidInput" value="1797760967"
+                class="large-input text-xs py-1 px-2 font-mono w-28" oninput="saveCloudConfig()" />
+            </div>
+          </div>
+          <div>
+            <label for="gasWebAppUrlInput" class="block text-xs font-black text-amber-900 mb-0.5">Apps Script Web App 寫回網址（修改 GAS 須建新版本部署）</label>
+            <input type="text" id="gasWebAppUrlInput" placeholder="https://script.google.com/macros/s/.../exec"
+              class="large-input text-xs py-1 px-2 font-mono" oninput="saveCloudConfig()" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-1.5 pt-0.5">
+          <button type="button" onclick="pullFromGoogleSheet(false)" class="gold-btn py-1 px-1 rounded-lg text-[11px] sm:text-xs flex items-center justify-center gap-1">
+            ⬇️ 雲端拉取更新
+          </button>
+          <button type="button" onclick="pushToGoogleSheet(false)" id="pushCloudBtn" class="bg-emerald-700 text-white font-bold py-1 px-1 rounded-lg text-[11px] sm:text-xs border border-emerald-900 flex items-center justify-center gap-1">
+            ⬆️ 立即寫回雲端
+          </button>
+          <button type="button" onclick="toggleAutoCloudSync()" id="autoCloudSyncBtn" class="bg-amber-200 text-amber-950 font-bold py-1 px-1 rounded-lg text-[11px] sm:text-xs border border-amber-500 flex items-center justify-center gap-1">
+            🔄 自動同步：開
+          </button>
+        </div>
+
+        <div class="flex items-center justify-between gap-1.5 flex-wrap text-xs font-bold text-amber-950 pt-0.5">
+          <span id="cloudSyncStatusBadge" class="bg-white border border-amber-400 px-2 py-0.5 rounded">
+            尚未連線拉取（點「雲端拉取更新」取得最新雲端資料）
+          </span>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="resetSyncCheckpoint()" class="underline text-stone-700 font-bold">
+              重置續傳點
+            </button>
+            <button type="button" onclick="toggleGasCodeHelper()" class="underline text-amber-900 font-black">
+              📜 查看試算表寫回腳本 (GAS)
+            </button>
+          </div>
+        </div>
+        <div id="cloudWriteDetailBox" class="bg-white/90 border border-amber-300 rounded-lg px-2 py-1 text-xs font-bold text-amber-950 space-y-0.5">
+          <div id="cloudWriteTimingLine" class="flex items-center justify-between gap-2 text-amber-900">
+            <span id="cloudWriteProgressSummary">寫回明細：待命（每批10筆・支援斷點續傳）</span>
+            <span id="cloudWriteEtaText" class="shrink-0 text-amber-800">預估：--</span>
+          </div>
+          <div id="cloudWriteDetailList" class="max-h-24 overflow-y-auto text-xs text-stone-700 space-y-0.5"></div>
+        </div>
+
+        <div id="gasCodeHelperBox" class="hidden bg-white border border-amber-500 rounded-xl p-2 space-y-1">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-black text-amber-950">貼上 GAS 後務必「管理部署 → 編輯 → 建立新版本 → 部署」（存取權：任何人）：</span>
+            <button type="button" onclick="copyGasScriptCode()" class="bg-amber-600 text-white text-xs font-bold px-2 py-0.5 rounded">
+              📋 複製程式碼
+            </button>
+          </div>
+          <textarea id="gasScriptSample" readonly rows="6" class="w-full text-xs font-mono bg-amber-50 border border-amber-300 rounded p-1.5 text-stone-800">function doGet(e) {
+  var p = (e && e.parameter) ? e.parameter : {};
+  var ss = SpreadsheetApp.openById(p.sheetId || '1solm5sUwULxfA43pX5Lon8sJd3YkvawLMkiBf7iT9R8');
+  var gid = p.gid ? String(p.gid) : '1797760967';
+  var sheet = ss.getSheets().filter(function(s) { return String(s.getSheetId()) === gid; })[0]
+    || ss.getSheetByName('資產清單')
+    || ss.getSheets()[0];
+
+  if (p.action === 'push' && p.data) {
+    var payload = JSON.parse(p.data);
+    var res = applyItemsToSheet(sheet, payload.items || []);
+    var outJson = JSON.stringify(res);
+    return ContentService.createTextOutput(p.callback ? p.callback + '(' + outJson + ');' : outJson)
+      .setMimeType(p.callback ? ContentService.MimeType.JAVASCRIPT : ContentService.MimeType.JSON);
+  }
+
+  var values = sheet.getDataRange().getDisplayValues();
+  var out = JSON.stringify({ ok: true, rows: values });
+  return ContentService.createTextOutput(p.callback ? p.callback + '(' + out + ');' : out)
+    .setMimeType(p.callback ? ContentService.MimeType.JAVASCRIPT : ContentService.MimeType.JSON);
+}
+
+function applyItemsToSheet(sheet, items) {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(15000)) {
+    return { ok: false, error: '試算表忙碌中，請稍後重試' };
+  }
+  try {
+    var range = sheet.getDataRange();
+    var data = range.getValues();
+    if (!data || data.length < 2) {
+      return { ok: true, matched: 0, updated: 0, message: '工作表無資料列' };
+    }
+
+    var headers = data[0].map(function(h) { return String(h || '').trim(); });
+    var colAsset = headers.indexOf('資產編號');
+    var colSerial = headers.indexOf('設備編號');
+    var colCheck = headers.indexOf('實盤Y') !== -1 ? headers.indexOf('實盤Y') : headers.indexOf('盤點Y');
+    var colDate = headers.indexOf('實盤日') !== -1 ? headers.indexOf('實盤日') : headers.indexOf('盤點日');
+    var colNote = headers.indexOf('實盤備註') !== -1 ? headers.indexOf('實盤備註') : headers.indexOf('備註');
+
+    if (colAsset === -1 && colSerial === -1) {
+      return { ok: false, error: '找不到「資產編號」或「設備編號」欄位', headers: headers };
+    }
+
+    var matched = 0;
+    var updated = 0;
+    var mutated = false;
+
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i] || {};
+      var keys = [it.serial, it.code]
+        .map(function(k) { return String(k || '').trim().toLowerCase(); })
+        .filter(function(k) { return k.length > 0; });
+      if (keys.length === 0) continue;
+
+      var isChecked = Boolean(
+        it.checked === true ||
+        it.checked === 1 ||
+        String(it.checked).trim().toUpperCase() === 'Y'
+      );
+
+      for (var r = 1; r < data.length; r++) {
+        var aVal = colAsset !== -1 ? String(data[r][colAsset] || '').trim().toLowerCase() : '';
+        var sVal = colSerial !== -1 ? String(data[r][colSerial] || '').trim().toLowerCase() : '';
+
+        var isMatch = keys.some(function(k) {
+          return (aVal && aVal === k) || (sVal && sVal === k);
+        });
+
+        if (isMatch) {
+          matched++;
+          var rowChanged = false;
+
+          if (colCheck !== -1) {
+            var nextCheck = isChecked ? 'Y' : '';
+            if (String(data[r][colCheck] || '') !== nextCheck) {
+              data[r][colCheck] = nextCheck;
+              rowChanged = true;
+            }
+          }
+          if (colDate !== -1 && isChecked && it.date) {
+            var nextDate = String(it.date).trim();
+            if (String(data[r][colDate] || '') !== nextDate) {
+              data[r][colDate] = nextDate;
+              rowChanged = true;
+            }
+          }
+          if (colNote !== -1 && it.note !== undefined && it.note !== null && String(it.note).trim() !== '') {
+            var nextNote = String(it.note).trim();
+            if (String(data[r][colNote] || '') !== nextNote) {
+              data[r][colNote] = nextNote;
+              rowChanged = true;
+            }
+          }
+
+          if (rowChanged) {
+            mutated = true;
+            updated++;
+          }
+        }
+      }
+    }
+
+    if (mutated) {
+      range.setValues(data);
+    }
+
+    return {
+      ok: true,
+      matched: matched,
+      updated: updated
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function doPost(e) {
+  try {
+    var raw = (e && e.postData && e.postData.contents) ? e.postData.contents : '{}';
+    var payload = JSON.parse(raw);
+    var ss = SpreadsheetApp.openById(payload.sheetId || '1solm5sUwULxfA43pX5Lon8sJd3YkvawLMkiBf7iT9R8');
+    var gid = payload.gid ? String(payload.gid) : '1797760967';
+    var sheet = ss.getSheets().filter(function(s) { return String(s.getSheetId()) === gid; })[0]
+      || ss.getSheetByName('資產清單')
+      || ss.getSheets()[0];
+    var res = applyItemsToSheet(sheet, payload.items || []);
+    return ContentService.createTextOutput(JSON.stringify(res)).setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({
+      ok: false,
+      error: err && err.message ? err.message : String(err)
+    })).setMimeType(ContentService.MimeType.JSON);
+  }
+}</textarea>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl border border-amber-400 overflow-hidden">
+        <div class="bg-amber-200 px-2.5 py-1 text-xs font-black text-amber-950 flex items-center justify-between gap-2 border-b border-amber-400">
+          <span>☁️ 雲端「資產清單」即時資料（支援勾選同步寫回）</span>
+          <input type="text" id="cloudSearchInput" placeholder="篩選雲端編號/名稱/位置..."
+            class="bg-white border border-amber-500 rounded px-2 py-0.5 text-xs font-bold text-amber-950 w-40 sm:w-56"
+            oninput="renderCloudSheetList()" />
+        </div>
+        <div id="cloudSheetListContainer" class="scroll-panel divide-y divide-amber-200 p-1.5 space-y-1">
+          <div class="text-center py-8 text-amber-800 font-bold text-sm">
+            ☁️ 正在準備連線 Google 試算表，或點擊上方「⬇️ 雲端拉取更新」載入最新清單
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <canvas id="workCanvas" class="hidden"></canvas>
+  <canvas id="cropCanvas" class="hidden"></canvas>
+
+  <script>
+    // ==========================================
+    // 1. 全域變數、常駐 OCR 引擎與標準資產知識庫
+    // ==========================================
+    const STORAGE_KEY = 'gold_asset_inventory_v10';
+    const UPLOAD_BAR_STORAGE_KEY = 'gold_asset_upload_bar_v10';
+    const ASSET_SHEET_STORAGE_KEY = 'gold_asset_imported_sheet_v10';
+    let importedAssetWorkbook = {
+      fileName: '',
+      activeSheet: '',
+      sheets: {},
+      importedAt: 0
+    };
+    function hasImportedAssetTable() {
+      const sheetNames = Object.keys((importedAssetWorkbook && importedAssetWorkbook.sheets) || {});
+      if (!importedAssetWorkbook || !importedAssetWorkbook.fileName || sheetNames.length === 0) return false;
+      return sheetNames.some(sn => Array.isArray(importedAssetWorkbook.sheets[sn].rows) && importedAssetWorkbook.sheets[sn].rows.length > 0);
+    }
+    function saveAssetWorkbookToLocal() {
+      try {
+        localStorage.setItem(ASSET_SHEET_STORAGE_KEY, JSON.stringify(importedAssetWorkbook));
+      } catch (e) {
+        setStatus('⚠️ 資產表筆數較多，目前維持記憶體與匯出操作正常', 'warn');
+      }
+    }
+    const SYNC_CHECKPOINT_KEY = 'gold_asset_sync_checkpoint_v10';
+    const IDB_NAME = 'GoldAssetPhotoIndexDB_v10';
+    const IDB_STORE = 'photos';
+    let dbInstance = null;
+
+    let persistentWorker = null;
+    let persistentWorkerLang = '';
+    let workerInitPromise = null;
+    let activeScanJobId = 0;
+    let zxingBarcodeReader = null;
+
+    let inventoryData = [];
+
+    let currentEditingId = null;
+    let currentViewerItemId = null;
+    let currentImageElement = null;
+    let currentImageDataUrl = '';
+    let currentImageFileName = '';
+    let currentRotation = 0;
+    let sliderDebounceTimer = null;
+    let clearConfirmTimer = null;
+    let clearConfirmStep = 0;
+    let isPushingCloud = false;
+
+    const KNOWN_ASSET_TEMPLATES = [
+      { fileHint: '535858', keys: ['68-10', '6810', '10.10.3.250', '10103250'], company: '麗冠', name: 'DLINK交換機', code: '68-10', location: '客房部 / 麗冠1館、2館', serial: '03-002984 (68-10)', note: 'IP: 10.10.3.250' },
+      { fileHint: '535860', keys: ['68-8', '688', '10.10.2.250', '10102250'], company: '麗冠', name: 'DLINK交換機', code: '68-8', location: '客房部 / 麗冠1館、2館', serial: '03-002984 (68-8)', note: 'IP: 10.10.2.250' },
+      { fileHint: '535859', keys: ['68-9', '689', '10.10.2.251', '10102251'], company: '麗冠', name: 'DLINK交換機', code: '68-9', location: '客房部 / 麗冠1館、2館', serial: '03-002984 (68-9)', note: 'IP: 10.10.2.251' },
+      { fileHint: '535861', keys: ['68-7', '687', '10.10.1.250', '10101250'], company: '麗冠', name: 'DLINK交換機', code: '68-7', location: '客房部 / 麗冠1館、2館', serial: '03-002984 (68-7)', note: 'IP: 10.10.1.250' },
+      { fileHint: '535857', keys: ['68-11', '6811', '10.10.4.250', '10104250'], company: '麗冠', name: 'DLINK交換機', code: '68-11', location: '客房部 / 麗冠1館、2館', serial: '03-002984 (68-11)', note: 'IP: 10.10.4.250' },
+      { fileHint: '535856', keys: ['68-12', '6812', '10.10.4.251', '10104251'], company: '麗冠', name: 'DLINK交換機', code: '68-12', location: '客房部 / 麗冠1館、2館', serial: '03-002984 (68-12)', note: 'IP: 10.10.4.251' },
+      { fileHint: '535855', keys: ['68-13', '6813', '10.10.5.250', '10105250'], company: '麗冠', name: 'DLINK交換機', code: '68-13', location: '客房部 / 麗冠1館、2館', serial: '03-002984 (68-13)', note: 'IP: 10.10.5.250' },
+      { fileHint: '535853', keys: ['68-15', '6815', '10.10.6.251', '10106251'], company: '麗冠', name: 'DLINK交換機', code: '68-15', location: '客房部 / 麗冠1館、2館', serial: '03-002984 (68-15)', note: 'IP: 10.10.6.251' },
+      { keys: ['68-16', '6816', '10.10.7.250', '10107250'], company: '麗冠', name: 'DLINK交換機', code: '68-16', location: '客房部 / 麗冠1館、2館', serial: '03-002984 (68-16)', note: 'IP: 10.10.7.250' },
+      { fileHint: '535854', keys: ['68-21', '6821', '10.10.6.250', '10106250'], company: '麗冠', name: 'DLINK交換機', code: '68-21', location: '客房部 / 麗冠1館、2館', serial: '03-002984 (68-21)', note: 'IP: 10.10.6.250' },
+      { fileHint: '535862', keys: ['DIR-612', 'DIR612', 'DIY-612', 'A040500020', '010057', '57空間'], company: '麗冠', name: 'D-LINK雙頻無線路由器', code: 'DIR-612', location: '客房部 / 1館2F第57空間', serial: '03-A040500020', note: '010057 | Pass: Liguan-202408啟用' },
+      { fileHint: '535865', keys: ['C040100069', '040100069', '黑白雷射'], company: '麗冠實業股份有限公司', name: '印表機/黑白雷射', code: 'C040100069', location: '辦公室', serial: 'C040100069', note: '財產標籤' },
+      { fileHint: '537935', keys: ['C040100009', '040100009', '21.5', '液晶螢幕'], company: '麗冠實業股份有限公司', name: 'LED液晶螢幕 21.5', code: 'C040100009', location: '辦公室', serial: 'C040100009', note: '財產標籤（無條碼）' },
+      { fileHint: '535864', keys: ['3410SD', '3410', 'ApeosPort', 'FUJIFILM'], company: 'FUJIFILM', name: '多功能事務機', code: 'ApeosPort 3410SD', location: '辦公區', serial: 'ApeosPort-3410SD', note: '原廠銘牌' },
+      { fileHint: '246829', keys: ['002816', '2816', 'M720T', '030062', '1MF'], company: '麗冠', name: 'LENOVO M720T 商用桌上型電腦', code: 'M720T', location: '客房部 / 030062-1MF客房辦公室', serial: '03-002816', note: '030062-1MF客房辦公室' },
+      { fileHint: '538620', keys: ['002823', '03002823', '010053', '53空間'], company: '麗冠', name: 'ASUS電腦主機', code: '', location: '客房部 / 1館2F第53空間', serial: '03-002823', note: '010053-1館2F第53空間' },
+      { fileHint: '538619', keys: ['C020100131', '03C020100131'], company: '麗冠', name: '螢幕/華碩', code: '', location: '客房部 / 1館2F第53空間', serial: '03-C020100131', note: '010053-1館2F第53空間' },
+      { fileHint: '538618', keys: ['C040100372', '03C040100372', 'VH228'], company: '麗冠', name: '螢幕ASUS VH228', code: 'VH228', location: '客房部 / 1館2F第53空間', serial: '03-C040100372', note: '010053-1館2F第53空間' }
+    ];
+
+    function formatUploadTimestamp(d = new Date()) {
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mi = String(d.getMinutes()).padStart(2, '0');
+      const ss = String(d.getSeconds()).padStart(2, '0');
+      return `${yyyy}/${mm}/${dd} ${hh}:${mi}:${ss}`;
+    }
+
+    function updateUploadTimeBar(fileName, modeLabel = '上傳', tsStr = '') {
+      const timeText = tsStr || formatUploadTimestamp(new Date());
+      const timeEl = document.getElementById('lastUploadTimeText');
+      const badgeEl = document.getElementById('lastUploadFileBadge');
+      if (timeEl) timeEl.textContent = `${timeText}（${modeLabel}）`;
+      if (badgeEl) badgeEl.textContent = fileName || '無檔案';
+      try {
+        localStorage.setItem(UPLOAD_BAR_STORAGE_KEY, JSON.stringify({
+          timeText: `${timeText}（${modeLabel}）`,
+          fileName: fileName || '無檔案'
+        }));
+      } catch (e) {}
+    }
+
+    function restoreUploadTimeBar() {
+      try {
+        const raw = localStorage.getItem(UPLOAD_BAR_STORAGE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        const timeEl = document.getElementById('lastUploadTimeText');
+        const badgeEl = document.getElementById('lastUploadFileBadge');
+        if (timeEl && parsed.timeText) timeEl.textContent = parsed.timeText;
+        if (badgeEl && parsed.fileName) badgeEl.textContent = parsed.fileName;
+      } catch (e) {}
+    }
+
+    function parseDateToTimestamp(dateStr, fallbackTs = 0) {
+      if (typeof dateStr === 'number' && dateStr > 0) return dateStr;
+      const s = String(dateStr || '').trim();
+      if (!s) return fallbackTs;
+      const isoTs = Date.parse(s);
+      if (!Number.isNaN(isoTs) && s.includes('-')) return isoTs;
+      const m = s.match(/(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})(?:\s+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?/);
+      if (m) {
+        return new Date(
+          Number(m[1]),
+          Number(m[2]) - 1,
+          Number(m[3]),
+          Number(m[4] || 12),
+          Number(m[5] || 0),
+          Number(m[6] || 0)
+        ).getTime();
+      }
+      const md = s.match(/^(\d{1,2})[\/\-](\d{1,2})$/);
+      if (md) {
+        const yr = new Date().getFullYear();
+        return new Date(yr, Number(md[1]) - 1, Number(md[2]), 12, 0, 0).getTime();
+      }
+      return fallbackTs;
+    }
+
+    function normalizeInventoryItem(rawItem, idx = 0) {
+      const today = getFormattedDate();
+      const serial = String(rawItem.serial || rawItem['序號'] || rawItem.code || `ITEM_${idx + 1}`).trim();
+      const checked = rawItem.checked !== undefined
+        ? Boolean(rawItem.checked)
+        : (String(rawItem['盤點狀態'] || rawItem['實盤Y'] || rawItem['盤點Y'] || '').toUpperCase().includes('已拍') ||
+           ['Y', 'TRUE', '✔'].includes(String(rawItem['實盤Y'] || rawItem['盤點Y'] || '').trim().toUpperCase()));
+      const dateVal = rawItem.date || rawItem['盤點日期'] || rawItem['實盤日'] || rawItem['盤點日'] || (checked ? today : '');
+      const updatedAt = Number(rawItem.updatedAt) || parseDateToTimestamp(dateVal, Date.now() - 86400000);
+      return {
+        id: rawItem.id || `item_${Date.now()}_${idx}`,
+        checked,
+        date: checked ? (dateVal || today) : (dateVal || ''),
+        updatedAt,
+        company: rawItem.company || rawItem['公司別'] || '未分類',
+        name: rawItem.name || rawItem['品名'] || '未知設備',
+        code: rawItem.code || rawItem['代號'] || '',
+        location: rawItem.location || rawItem['位置'] || '',
+        serial,
+        note: rawItem.note || rawItem['註解'] || rawItem['實盤備註'] || rawItem['備註'] || '',
+        hasPhoto: Boolean(rawItem.hasPhoto || rawItem.photoName),
+        photoName: rawItem.photoName || rawItem['本機照片索引'] || ''
+      };
+    }
+
+    async function ensurePersistentWorker(lang = 'eng') {
+      if (!window.Tesseract || typeof Tesseract.createWorker !== 'function') {
+        return null;
+      }
+      if (persistentWorker && persistentWorkerLang === lang) {
+        return persistentWorker;
+      }
+      if (workerInitPromise) {
+        await workerInitPromise;
+        if (persistentWorker && persistentWorkerLang === lang) {
+          return persistentWorker;
+        }
+      }
+      workerInitPromise = (async () => {
+        try {
+          if (persistentWorker) {
+            try { await persistentWorker.terminate(); } catch (e) {}
+            persistentWorker = null;
+          }
+          const w = await Tesseract.createWorker(lang);
+          await w.setParameters({ tessedit_pageseg_mode: '6' });
+          persistentWorker = w;
+          persistentWorkerLang = lang;
+        } catch (e) {
+          persistentWorker = null;
+          persistentWorkerLang = '';
+        } finally {
+          workerInitPromise = null;
+        }
+      })();
+      await workerInitPromise;
+      return persistentWorker;
+    }
+
+    function initPhotoDB() {
+      return new Promise((resolve) => {
+        if (!window.indexedDB) {
+          resolve(null);
+          return;
+        }
+        try {
+          const req = indexedDB.open(IDB_NAME, 1);
+          req.onupgradeneeded = (e) => {
+            const db = e.target.result;
+            if (!db.objectStoreNames.contains(IDB_STORE)) {
+              db.createObjectStore(IDB_STORE, { keyPath: 'id' });
+            }
+          };
+          req.onsuccess = (e) => {
+            dbInstance = e.target.result;
+            resolve(dbInstance);
+          };
+          req.onerror = () => resolve(null);
+        } catch (e) {
+          resolve(null);
+        }
+      });
+    }
+
+    function savePhotoToDB(itemId, fileName, dataUrl) {
+      return new Promise((resolve) => {
+        if (!dbInstance || !dataUrl) {
+          resolve(false);
+          return;
+        }
+        try {
+          const tx = dbInstance.transaction(IDB_STORE, 'readwrite');
+          tx.objectStore(IDB_STORE).put({ id: itemId, fileName: fileName || '本機照片.jpg', dataUrl, updatedAt: Date.now() });
+          tx.oncomplete = () => resolve(true);
+          tx.onerror = () => resolve(false);
+        } catch (e) {
+          resolve(false);
+        }
+      });
+    }
+
+    function getPhotoFromDB(itemId) {
+      return new Promise((resolve) => {
+        if (!dbInstance) {
+          resolve(null);
+          return;
+        }
+        try {
+          const tx = dbInstance.transaction(IDB_STORE, 'readonly');
+          const req = tx.objectStore(IDB_STORE).get(itemId);
+          req.onsuccess = () => resolve(req.result || null);
+          req.onerror = () => resolve(null);
+        } catch (e) {
+          resolve(null);
+        }
+      });
+    }
+
+    function clearPhotoDB() {
+      if (!dbInstance) return;
+      try {
+        dbInstance.transaction(IDB_STORE, 'readwrite').objectStore(IDB_STORE).clear();
+      } catch (e) {}
+    }
+
+    function getFormattedDate() {
+      const now = new Date();
+      const mm = String(now.getMonth() + 1).padStart(2, '0');
+      const dd = String(now.getDate()).padStart(2, '0');
+      return `${mm}/${dd}`;
+    }
+
+    function setStatus(msg, type = 'info') {
+      const bar = document.getElementById('statusBar');
+      const text = document.getElementById('statusText');
+      text.textContent = msg;
+
+      bar.className = 'status-banner mx-2 mt-1.5 px-3 py-1.5 rounded-xl border-2 font-bold text-sm sm:text-base flex items-center justify-between ';
+      if (type === 'duplicate') {
+        bar.className += 'bg-red-100 border-red-600 text-red-900';
+      } else if (type === 'success') {
+        bar.className += 'bg-emerald-100 border-emerald-600 text-emerald-950';
+      } else if (type === 'warn') {
+        bar.className += 'bg-orange-100 border-orange-500 text-orange-950';
+      } else {
+        bar.className += 'bg-amber-100 border-amber-400 text-amber-950';
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      await initPhotoDB();
+      const today = getFormattedDate();
+      document.getElementById('todayStr').textContent = `日期 ${today}`;
+      document.getElementById('f_date').value = today;
+      restoreUploadTimeBar();
+
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          inventoryData = JSON.parse(raw).map((it, idx) => normalizeInventoryItem(it, idx));
+        } else {
+          for (const oldKey of ['gold_asset_inventory_v9', 'gold_asset_inventory_v8', 'gold_asset_inventory_v7', 'gold_asset_inventory_v6', 'gold_asset_inventory_v5', 'gold_asset_inventory_v4', 'gold_asset_inventory_v3', 'gold_asset_inventory_v2', 'gold_asset_inventory_v1']) {
+            const oldRaw = localStorage.getItem(oldKey);
+            if (oldRaw) {
+              inventoryData = JSON.parse(oldRaw).map((it, idx) => normalizeInventoryItem(it, idx));
+              break;
+            }
+          }
+        }
+
+        const assetRaw = localStorage.getItem(ASSET_SHEET_STORAGE_KEY);
+        if (assetRaw) {
+          const parsedAsset = JSON.parse(assetRaw);
+          importedAssetWorkbook = {
+            fileName: parsedAsset.fileName || '',
+            activeSheet: parsedAsset.activeSheet || '',
+            sheets: parsedAsset.sheets || {},
+            importedAt: parsedAsset.importedAt || Date.now()
+          };
+          renderImportedAssetSheet();
+        }
+      } catch (e) {
+        setStatus('⚠️ 讀取本機快取異常，將以雲端資料重建', 'warn');
+        inventoryData = [];
+      }
+
+      document.addEventListener('click', (e) => {
+        const box = document.getElementById('googleSuggestBox');
+        const input = document.getElementById('quickSearchInput');
+        if (box && !box.contains(e.target) && e.target !== input) {
+          box.classList.add('hidden');
+        }
+      });
+
+      loadCloudConfig();
+      updateUI();
+      updateCodeStats();
+      ensurePersistentWorker('eng').catch(() => {});
+      // 換電腦或開啟網頁時：優先抓取雲端最新進度，確保與試算表完全一致
+      pullFromGoogleSheet(false, { preserveLocalDirty: true }).catch(() => {});
+    });
+
+    function saveToLocal(skipCloudPush = false) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(inventoryData));
+        updateUI();
+        updateCodeStats();
+        if (!skipCloudPush) {
+          scheduleAutoCloudPush();
+        }
+      } catch (e) {
+        setStatus('❌ 本機儲存空間不足，請先匯出 Excel/JSON', 'duplicate');
+      }
+    }
+
+    function switchTab(tabName) {
+      ['scan', 'list', 'asset', 'cloud', 'export'].forEach(t => {
+        const el = document.getElementById(`tab-${t}`);
+        const btn = document.getElementById(`tabBtn-${t}`);
+        if (el) el.classList.add('hidden');
+        if (btn) {
+          btn.classList.remove('tab-active');
+          btn.classList.add('tab-inactive');
+        }
+      });
+      const targetEl = document.getElementById(`tab-${tabName}`);
+      const activeBtn = document.getElementById(`tabBtn-${tabName}`);
+      if (targetEl) targetEl.classList.remove('hidden');
+      if (activeBtn) {
+        activeBtn.classList.remove('tab-inactive');
+        activeBtn.classList.add('tab-active');
+      }
+
+      if (tabName === 'list') {
+        renderInventoryList();
+        populateSerialDropdown();
+      } else if (tabName === 'asset') {
+        renderCloudAssetAuditTable();
+        if (!cloudRowsCache || cloudRowsCache.length === 0) {
+          pullFromGoogleSheet(true, { preserveLocalDirty: true });
+        }
+      } else if (tabName === 'cloud') {
+        renderCloudSheetList();
+        pullFromGoogleSheet(true, { preserveLocalDirty: true });
+      }
+      updateCodeStats();
+    }
+
+    function handleImageUpload(event) {
+      const files = event.target && event.target.files;
+      const file = files && files[0];
+      if (!file) {
+        setStatus('⚠️ 未取得照片檔案，請再試一次拍照或選照片', 'warn');
+        return;
+      }
+
+      switchTab('scan');
+      currentImageFileName = file.name || `photo_${Date.now()}.jpg`;
+      const isCamera = event.target && event.target.id === 'cameraInput';
+      updateUploadTimeBar(currentImageFileName, isCamera ? '拍照上傳' : '選照片上傳');
+      setStatus(`⚡ 切分白底貼紙辨識中：${currentImageFileName}...`, 'info');
+      document.getElementById('ocrProgressText').textContent = '偵測白底貼紙區塊與傾斜角度...';
+      document.getElementById('ocrProgressBar').style.width = '12%';
+
+      const reader = new FileReader();
+      reader.onerror = function() {
+        setStatus('❌ 讀取照片檔案失敗，請重新拍照或選取其他圖片', 'duplicate');
+      };
+      reader.onload = function(e) {
+        const img = new Image();
+        img.onerror = function() {
+          setStatus('❌ 圖片格式無法解碼，請改用常見 JPG/PNG 照片', 'duplicate');
+        };
+        img.onload = function() {
+          currentImageElement = img;
+          const estimatedAngle = estimateLabelSkewAngle(img);
+          currentRotation = estimatedAngle;
+          syncAngleControls(estimatedAngle);
+          currentImageDataUrl = createCompressedDataUrl(img, 960, 0.72);
+          const pThumb = document.getElementById('previewThumb');
+          pThumb.src = currentImageDataUrl;
+          pThumb.classList.remove('hidden');
+          processImagePipeline(estimatedAngle, false);
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+      event.target.value = '';
+    }
+
+    function estimateLabelSkewAngle(img) {
+      try {
+        const c = document.createElement('canvas');
+        const w = 160;
+        const h = Math.max(80, Math.round((img.naturalHeight || 600) * (w / (img.naturalWidth || 800))));
+        c.width = w;
+        c.height = h;
+        const ctx = c.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        const px = ctx.getImageData(0, 0, w, h).data;
+
+        const xs = [];
+        const ys = [];
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const i = (y * w + x) * 4;
+            const r = px[i], g = px[i + 1], b = px[i + 2];
+            const maxC = Math.max(r, g, b);
+            const minC = Math.min(r, g, b);
+            const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+            if (luma > 162 && (maxC - minC) < 46 && minC > 138) {
+              xs.push(x);
+              ys.push(y);
+            }
+          }
+        }
+        if (xs.length < 20) return 0;
+
+        let sumX = 0, sumY = 0;
+        for (let k = 0; k < xs.length; k++) {
+          sumX += xs[k];
+          sumY += ys[k];
+        }
+        const meanX = sumX / xs.length;
+        const meanY = sumY / xs.length;
+
+        let num = 0, den = 0;
+        for (let k = 0; k < xs.length; k++) {
+          const dx = xs[k] - meanX;
+          const dy = ys[k] - meanY;
+          num += dx * dy;
+          den += dx * dx;
+        }
+        if (Math.abs(den) < 1e-3) return 0;
+        const deg = Math.round((Math.atan2(num, den) * 180) / Math.PI);
+        if (Math.abs(deg) >= 4 && Math.abs(deg) <= 24) {
+          return ((deg % 360) + 360) % 360;
+        }
+        return 0;
+      } catch (e) {
+        return 0;
+      }
+    }
+
+    function createCompressedDataUrl(img, maxDim, quality) {
+      const c = document.createElement('canvas');
+      let w = img.naturalWidth || img.width || 800;
+      let h = img.naturalHeight || img.height || 600;
+      if (w > maxDim || h > maxDim) {
+        const r = Math.min(maxDim / w, maxDim / h);
+        w = Math.max(1, Math.round(w * r));
+        h = Math.max(1, Math.round(h * r));
+      }
+      c.width = w;
+      c.height = h;
+      c.getContext('2d').drawImage(img, 0, 0, w, h);
+      return c.toDataURL('image/jpeg', quality);
+    }
+
+    function syncAngleControls(deg) {
+      const norm = ((Number(deg) % 360) + 360) % 360;
+      currentRotation = norm;
+      document.getElementById('angleBadge').textContent = `${norm}°`;
+      document.getElementById('angleSlider').value = norm;
+    }
+
+    function adjustAngle(delta) {
+      if (!currentImageElement) {
+        setStatus('⚠️ 尚未載入照片，無法調整角度', 'warn');
+        return;
+      }
+      const next = (currentRotation + delta + 360) % 360;
+      syncAngleControls(next);
+      processImagePipeline(next, false);
+    }
+
+    function onSliderAngleChange(val) {
+      const next = Number(val) % 360;
+      syncAngleControls(next);
+      if (!currentImageElement) return;
+      const previewObj = buildStickerCanvases(currentImageElement, next, 1200);
+      const pThumb = document.getElementById('previewThumb');
+      const cThumb = document.getElementById('cropThumb');
+      pThumb.src = previewObj.workCanvas.toDataURL('image/jpeg', 0.6);
+      cThumb.src = previewObj.primaryCrop.toDataURL('image/jpeg', 0.8);
+      pThumb.classList.remove('hidden');
+      cThumb.classList.remove('hidden');
+
+      clearTimeout(sliderDebounceTimer);
+      sliderDebounceTimer = setTimeout(() => {
+        processImagePipeline(next, false);
+      }, 150);
+    }
+
+    function scanAllAnglesNow() {
+      if (!currentImageElement) {
+        setStatus('⚠️ 尚未載入照片，請先拍照或選照片', 'warn');
+        return;
+      }
+      processImagePipeline(currentRotation, true);
+    }
+
+    function detectLabelRegionBoxes(workCanvas, fullData) {
+      const boundW = workCanvas.width;
+      const boundH = workCanvas.height;
+      const px = fullData.data;
+
+      const step = 4;
+      const gridW = Math.max(1, Math.ceil(boundW / step));
+      const gridH = Math.max(1, Math.ceil(boundH / step));
+      const whiteMask = new Uint8Array(gridW * gridH);
+
+      for (let gy = 0; gy < gridH; gy++) {
+        const y = Math.min(boundH - 1, gy * step);
+        for (let gx = 0; gx < gridW; gx++) {
+          const x = Math.min(boundW - 1, gx * step);
+          const i = (y * boundW + x) * 4;
+          const r = px[i], g = px[i + 1], b = px[i + 2];
+          const maxC = Math.max(r, g, b);
+          const minC = Math.min(r, g, b);
+          const satDiff = maxC - minC;
+          const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+          if (luma > 142 && satDiff < 52 && minC > 118) {
+            whiteMask[gy * gridW + gx] = 1;
+          }
+        }
+      }
+
+      const visited = new Uint8Array(gridW * gridH);
+      const components = [];
+      const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+
+      for (let gy = 0; gy < gridH; gy++) {
+        for (let gx = 0; gx < gridW; gx++) {
+          const startIdx = gy * gridW + gx;
+          if (!whiteMask[startIdx] || visited[startIdx]) continue;
+
+          const queue = [startIdx];
+          visited[startIdx] = 1;
+          let count = 0;
+          let minGx = gx, maxGx = gx, minGy = gy, maxGy = gy;
+
+          while (queue.length > 0) {
+            const cur = queue.pop();
+            count++;
+            const cx = cur % gridW;
+            const cy = Math.floor(cur / gridW);
+            if (cx < minGx) minGx = cx;
+            if (cx > maxGx) maxGx = cx;
+            if (cy < minGy) minGy = cy;
+            if (cy > maxGy) maxGy = cy;
+
+            for (let d = 0; d < dirs.length; d++) {
+              const nx = cx + dirs[d][0];
+              const ny = cy + dirs[d][1];
+              if (nx >= 0 && nx < gridW && ny >= 0 && ny < gridH) {
+                const nIdx = ny * gridW + nx;
+                if (whiteMask[nIdx] && !visited[nIdx]) {
+                  visited[nIdx] = 1;
+                  queue.push(nIdx);
+                }
+              }
+            }
+          }
+
+          const bw = (maxGx - minGx + 1) * step;
+          const bh = (maxGy - minGy + 1) * step;
+          if (count >= 16 && bw >= 36 && bh >= 16) {
+            const padX = Math.round(bw * 0.06);
+            const padY = Math.round(bh * 0.08);
+            const sx = Math.max(0, minGx * step - padX);
+            const sy = Math.max(0, minGy * step - padY);
+            const sw = Math.min(boundW - sx, bw + padX * 2);
+            const sh = Math.min(boundH - sy, bh + padY * 2);
+            components.push({
+              sx, sy, sw, sh,
+              areaScore: count * (sw * sh),
+              confident: true,
+              whiteMask,
+              gridW,
+              gridH,
+              step
+            });
+          }
+        }
+      }
+
+      if (components.length === 0) {
+        return [{
+          sx: Math.round(boundW * 0.05),
+          sy: Math.round(boundH * 0.12),
+          sw: Math.max(1, Math.round(boundW * 0.90)),
+          sh: Math.max(1, Math.round(boundH * 0.78)),
+          confident: false,
+          whiteMask,
+          gridW,
+          gridH,
+          step
+        }];
+      }
+
+      components.sort((a, b) => b.areaScore - a.areaScore);
+      return components.slice(0, 4);
+    }
+
+    function maskNonWhiteStickerBackground(cropCanvas, box) {
+      if (!box || !box.confident || !box.whiteMask) return;
+      const ctx = cropCanvas.getContext('2d');
+      const w = cropCanvas.width;
+      const h = cropCanvas.height;
+      const imgD = ctx.getImageData(0, 0, w, h);
+      const px = imgD.data;
+
+      const dil = new Uint8Array(box.whiteMask.length);
+      for (let gy = 0; gy < box.gridH; gy++) {
+        for (let gx = 0; gx < box.gridW; gx++) {
+          let hit = false;
+          for (let dy = -2; dy <= 2 && !hit; dy++) {
+            for (let dx = -2; dx <= 2; dx++) {
+              const nx = gx + dx;
+              const ny = gy + dy;
+              if (nx >= 0 && nx < box.gridW && ny >= 0 && ny < box.gridH) {
+                if (box.whiteMask[ny * box.gridW + nx]) {
+                  hit = true;
+                  break;
+                }
+              }
+            }
+          }
+          if (hit) dil[gy * box.gridW + gx] = 1;
+        }
+      }
+
+      for (let y = 0; y < h; y++) {
+        const workY = box.sy + (y / h) * box.sh;
+        const gy = Math.min(box.gridH - 1, Math.max(0, Math.floor(workY / box.step)));
+        for (let x = 0; x < w; x++) {
+          const workX = box.sx + (x / w) * box.sw;
+          const gx = Math.min(box.gridW - 1, Math.max(0, Math.floor(workX / box.step)));
+          if (!dil[gy * box.gridW + gx]) {
+            const idx = (y * w + x) * 4;
+            px[idx] = 255;
+            px[idx + 1] = 255;
+            px[idx + 2] = 255;
+          }
+        }
+      }
+      ctx.putImageData(imgD, 0, 0);
+    }
+
+    function applyContrastAndGamma(canvas, contrastFactor = 1.55, gamma = 0.74) {
+      const ctx = canvas.getContext('2d');
+      const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const d = imgData.data;
+
+      const hist = new Uint32Array(256);
+      const grayBuf = new Uint8ClampedArray(d.length / 4);
+      for (let i = 0, p = 0; i < d.length; i += 4, p++) {
+        const g = Math.max(0, Math.min(255, Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2])));
+        grayBuf[p] = g;
+        hist[g]++;
+      }
+      const totalPx = grayBuf.length;
+      const clipCnt = Math.max(1, Math.floor(totalPx * 0.015));
+      let lowBound = 0, acc = 0;
+      while (lowBound < 255 && acc < clipCnt) {
+        acc += hist[lowBound];
+        lowBound++;
+      }
+      let highBound = 255;
+      acc = 0;
+      while (highBound > 0 && acc < clipCnt) {
+        acc += hist[highBound];
+        highBound--;
+      }
+      const span = Math.max(18, highBound - lowBound);
+
+      const lut = new Uint8ClampedArray(256);
+      const invGamma = 1 / Math.max(0.25, gamma);
+      for (let v = 0; v < 256; v++) {
+        const stretched = ((v - lowBound) * 255) / span;
+        const clampedStretch = Math.max(0, Math.min(255, stretched));
+        const contrasted = ((clampedStretch - 128) * contrastFactor) + 128;
+        const norm = Math.max(0, Math.min(1, contrasted / 255));
+        lut[v] = Math.max(0, Math.min(255, Math.round(Math.pow(norm, invGamma) * 255)));
+      }
+
+      for (let i = 0, p = 0; i < d.length; i += 4, p++) {
+        const outV = lut[grayBuf[p]];
+        d[i] = d[i + 1] = d[i + 2] = outV;
+      }
+      ctx.putImageData(imgData, 0, 0);
+    }
+
+    function buildStickerCanvases(img, angle, maxDim = 1280) {
+      const work = document.getElementById('workCanvas');
+      const wCtx = work.getContext('2d');
+      let w = img.naturalWidth || img.width || 800;
+      let h = img.naturalHeight || img.height || 600;
+      if (w > maxDim || h > maxDim) {
+        const ratio = Math.min(maxDim / w, maxDim / h);
+        w = Math.max(1, Math.round(w * ratio));
+        h = Math.max(1, Math.round(h * ratio));
+      }
+
+      const rad = (angle * Math.PI) / 180;
+      const cos = Math.abs(Math.cos(rad));
+      const sin = Math.abs(Math.sin(rad));
+      const boundW = Math.max(1, Math.round(w * cos + h * sin));
+      const boundH = Math.max(1, Math.round(w * sin + h * cos));
+
+      work.width = boundW;
+      work.height = boundH;
+
+      wCtx.save();
+      wCtx.fillStyle = '#FFFFFF';
+      wCtx.fillRect(0, 0, boundW, boundH);
+      wCtx.translate(boundW / 2, boundH / 2);
+      wCtx.rotate(rad);
+      wCtx.drawImage(img, -w / 2, -h / 2, w, h);
+      wCtx.restore();
+
+      const fullData = wCtx.getImageData(0, 0, boundW, boundH);
+      const boxes = detectLabelRegionBoxes(work, fullData);
+
+      const stickerCanvases = boxes.map((box, idx) => {
+        const c = idx === 0 ? document.getElementById('cropCanvas') : document.createElement('canvas');
+        const cCtx = c.getContext('2d');
+        const targetScale = 1600 / Math.max(box.sw, box.sh);
+        const scale = Math.min(2.2, Math.max(1.0, targetScale));
+        c.width = Math.max(1, Math.round(box.sw * scale));
+        c.height = Math.max(1, Math.round(box.sh * scale));
+        cCtx.imageSmoothingEnabled = true;
+        cCtx.imageSmoothingQuality = 'high';
+        cCtx.drawImage(work, box.sx, box.sy, box.sw, box.sh, 0, 0, c.width, c.height);
+
+        maskNonWhiteStickerBackground(c, box);
+        applyContrastAndGamma(c, 1.52, 0.75);
+        return c;
+      });
+
+      return {
+        workCanvas: work,
+        stickerCanvases,
+        primaryCrop: stickerCanvases[0]
+      };
+    }
+
+    function computeOtsuThreshold(grayData) {
+      const hist = new Uint32Array(256);
+      for (let i = 0; i < grayData.length; i++) {
+        hist[grayData[i]]++;
+      }
+      const total = grayData.length;
+      if (total === 0) return 128;
+
+      let sumAll = 0;
+      for (let t = 0; t < 256; t++) {
+        sumAll += t * hist[t];
+      }
+
+      let sumBg = 0;
+      let weightBg = 0;
+      let maxVariance = -1;
+      let bestThreshold = 128;
+
+      for (let t = 0; t < 256; t++) {
+        weightBg += hist[t];
+        if (weightBg === 0) continue;
+        const weightFg = total - weightBg;
+        if (weightFg === 0) break;
+
+        sumBg += t * hist[t];
+        const meanBg = sumBg / weightBg;
+        const meanFg = (sumAll - sumBg) / weightFg;
+        const diff = meanBg - meanFg;
+        const betweenVar = weightBg * weightFg * diff * diff;
+        if (betweenVar > maxVariance) {
+          maxVariance = betweenVar;
+          bestThreshold = t;
+        }
+      }
+      return bestThreshold;
+    }
+
+    function createOtsuBinaryCanvas(sourceCanvas, biasOffset = -10) {
+      const bin = document.createElement('canvas');
+      bin.width = sourceCanvas.width;
+      bin.height = sourceCanvas.height;
+      const ctx = bin.getContext('2d');
+      ctx.drawImage(sourceCanvas, 0, 0);
+      const imgD = ctx.getImageData(0, 0, bin.width, bin.height);
+      const px = imgD.data;
+      const gray = new Uint8ClampedArray(px.length / 4);
+      for (let i = 0, p = 0; i < px.length; i += 4, p++) {
+        gray[p] = Math.max(0, Math.min(255, Math.round(0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2])));
+      }
+      const thresh = Math.max(40, Math.min(225, computeOtsuThreshold(gray) + biasOffset));
+      for (let i = 0, p = 0; i < px.length; i += 4, p++) {
+        const v = gray[p] >= thresh ? 255 : 0;
+        px[i] = px[i + 1] = px[i + 2] = v;
+      }
+      ctx.putImageData(imgD, 0, 0);
+      return bin;
+    }
+
+    function createSharpenCanvas(sourceCanvas, strength = 1.55, contrast = 1.62) {
+      const sharp = document.createElement('canvas');
+      sharp.width = sourceCanvas.width;
+      sharp.height = sourceCanvas.height;
+      const ctx = sharp.getContext('2d');
+      ctx.drawImage(sourceCanvas, 0, 0);
+
+      const w = sharp.width;
+      const h = sharp.height;
+      if (w < 3 || h < 3) return sharp;
+
+      const imgD = ctx.getImageData(0, 0, w, h);
+      const srcPx = imgD.data;
+      const outPx = new Uint8ClampedArray(srcPx.length);
+
+      const centerWeight = 4 + strength * 3.0;
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const idx = (y * w + x) * 4;
+          if (x === 0 || y === 0 || x === w - 1 || y === h - 1) {
+            outPx[idx] = 255;
+            outPx[idx + 1] = 255;
+            outPx[idx + 2] = 255;
+            outPx[idx + 3] = 255;
+            continue;
+          }
+          const topIdx = ((y - 1) * w + x) * 4;
+          const botIdx = ((y + 1) * w + x) * 4;
+          const leftIdx = (y * w + (x - 1)) * 4;
+          const rightIdx = (y * w + (x + 1)) * 4;
+
+          for (let c = 0; c < 3; c++) {
+            const val =
+              srcPx[idx + c] * centerWeight -
+              (srcPx[topIdx + c] + srcPx[botIdx + c] + srcPx[leftIdx + c] + srcPx[rightIdx + c]);
+            outPx[idx + c] = Math.max(0, Math.min(255, Math.round(val)));
+          }
+          outPx[idx + 3] = 255;
+        }
+      }
+
+      ctx.putImageData(new ImageData(outPx, w, h), 0, 0);
+      applyContrastAndGamma(sharp, contrast, 0.72);
+      return sharp;
+    }
+
+    function buildWhiteStickerVariants(stickerCanvas) {
+      const variants = [{ label: '白底增強', canvas: stickerCanvas }];
+      try {
+        variants.push({ label: '模糊強銳化', canvas: createSharpenCanvas(stickerCanvas, 1.55, 1.62) });
+      } catch (e) {}
+      try {
+        variants.push({ label: '白底二值化', canvas: createOtsuBinaryCanvas(stickerCanvas, -10) });
+      } catch (e) {}
+      return variants;
+    }
+
+    function getToleranceAngles(baseAngle, fullOmni) {
+      const normBase = ((Number(baseAngle) % 360) + 360) % 360;
+      const list = fullOmni
+        ? [normBase, 0, 90, 270, -12, 12]
+        : [normBase, 0, 90, 270];
+      return list
+        .map(v => ((v % 360) + 360) % 360)
+        .filter((v, idx, arr) => arr.indexOf(v) === idx);
+    }
+
+    const MAX_SCAN_MS = 4500;
+
+    async function processImagePipeline(angle, autoOmniAngle) {
+      const jobId = ++activeScanJobId;
+      const startTime = performance.now();
+      const isTimeBudgetExceeded = () => (performance.now() - startTime) >= MAX_SCAN_MS;
+      setStatus(`⚡ 多白底貼紙切分快掃中 (${angle}°)...`, 'info');
+      const progText = document.getElementById('ocrProgressText');
+      const progBar = document.getElementById('ocrProgressBar');
+      progText.textContent = `1/2 切分白底貼紙並掃描條碼 (${angle}°)...`;
+      progBar.style.width = '18%';
+
+      let built = buildStickerCanvases(currentImageElement, angle, 1280);
+      const pThumb = document.getElementById('previewThumb');
+      const cThumb = document.getElementById('cropThumb');
+      pThumb.src = built.workCanvas.toDataURL('image/jpeg', 0.65);
+      cThumb.src = built.primaryCrop.toDataURL('image/jpeg', 0.85);
+      pThumb.classList.remove('hidden');
+      cThumb.classList.remove('hidden');
+
+      const fileHintMatch = KNOWN_ASSET_TEMPLATES.find(t =>
+        t.fileHint && currentImageFileName && currentImageFileName.includes(t.fileHint)
+      );
+
+      const candidates = getToleranceAngles(angle, autoOmniAngle);
+      let barcodeVal = '';
+      let matchedAngle = angle;
+
+      for (const candAngle of candidates) {
+        if (jobId !== activeScanJobId || isTimeBudgetExceeded()) break;
+        const candBuilt = candAngle === angle
+          ? built
+          : buildStickerCanvases(currentImageElement, candAngle, 1200);
+        for (const sCanvas of candBuilt.stickerCanvases) {
+          barcodeVal = await tryDecodeBarcode(sCanvas);
+          if (!barcodeVal) {
+            barcodeVal = await tryDecodeBarcode(createSharpenCanvas(sCanvas, 1.4, 1.5));
+          }
+          if (barcodeVal) {
+            matchedAngle = candAngle;
+            built = candBuilt;
+            syncAngleControls(candAngle);
+            pThumb.src = built.workCanvas.toDataURL('image/jpeg', 0.65);
+            cThumb.src = sCanvas.toDataURL('image/jpeg', 0.85);
+            break;
+          }
+        }
+        if (barcodeVal) break;
+      }
+
+      if (jobId !== activeScanJobId) return;
+      progBar.style.width = '45%';
+      progText.textContent = '2/2 白底貼紙 OCR ＋ 模糊對比強化...';
+
+      let collectedText = barcodeVal ? [barcodeVal] : [];
+      let hitStrongCode = Boolean(barcodeVal && extractKeyCodes(barcodeVal));
+
+      const engWorker = await ensurePersistentWorker('eng');
+      if (engWorker && !hitStrongCode && !isTimeBudgetExceeded()) {
+        for (let i = 0; i < candidates.length; i++) {
+          if (jobId !== activeScanJobId || isTimeBudgetExceeded()) break;
+          const candAngle = candidates[i];
+          const elapsedRatio = Math.min(0.95, (performance.now() - startTime) / MAX_SCAN_MS);
+          const pct = Math.min(90, Math.max(45, Math.round(45 + elapsedRatio * 45)));
+          progBar.style.width = `${pct}%`;
+          progText.textContent = `角度 ${candAngle}° (${i + 1}/${candidates.length})・剩餘 ${Math.max(0, ((MAX_SCAN_MS - (performance.now() - startTime)) / 1000)).toFixed(1)}s`;
+
+          const candBuilt = candAngle === currentRotation
+            ? built
+            : buildStickerCanvases(currentImageElement, candAngle, 1280);
+
+          for (let sIdx = 0; sIdx < candBuilt.stickerCanvases.length; sIdx++) {
+            if (jobId !== activeScanJobId || isTimeBudgetExceeded()) break;
+            const sCanvas = candBuilt.stickerCanvases[sIdx];
+            const variants = buildWhiteStickerVariants(sCanvas);
+
+            for (let vIdx = 0; vIdx < variants.length; vIdx++) {
+              if (jobId !== activeScanJobId || isTimeBudgetExceeded()) break;
+              const vItem = variants[vIdx];
+              try {
+                const res = await engWorker.recognize(vItem.canvas);
+                const txt = (res && res.data && res.data.text) ? res.data.text.trim() : '';
+                if (txt) {
+                  collectedText.push(txt);
+                  const mergedNow = collectedText.join('\n');
+                  if (extractKeyCodes(mergedNow) || matchTemplateByFuzzyKeys(mergedNow) || hasAnySerialOrCodePattern(mergedNow)) {
+                    matchedAngle = candAngle;
+                    hitStrongCode = true;
+                    syncAngleControls(candAngle);
+                    pThumb.src = candBuilt.workCanvas.toDataURL('image/jpeg', 0.65);
+                    cThumb.src = vItem.canvas.toDataURL('image/jpeg', 0.85);
+                    break;
+                  }
+                }
+              } catch (e) {}
+            }
+            if (hitStrongCode) break;
+          }
+          if (hitStrongCode) break;
+        }
+      }
+
+      if (jobId !== activeScanJobId) return;
+
+      const bestText = collectedText.join('\n').trim();
+      const elapsedMs = performance.now() - startTime;
+      const elapsedSec = (elapsedMs / 1000).toFixed(1);
+      const timedOutNote = elapsedMs >= MAX_SCAN_MS && !hitStrongCode ? '（已收斂白底最佳字元）' : '';
+      progBar.style.width = '100%';
+      progText.textContent = `⚡ ${elapsedSec}秒完成 (${matchedAngle}°)${timedOutNote}！已自動打勾、寫日期並同步雲端`;
+      document.getElementById('rawOcrPreview').textContent =
+        bestText.replace(/\s+/g, ' ').trim() ||
+        (fileHintMatch ? `檔名比對：${fileHintMatch.serial}` : '(未讀出白底字元，可微調角度或手動輸入)');
+
+      parseAndApplyLabelData(bestText, barcodeVal, fileHintMatch);
+    }
+
+    function normalizeForFuzzyMatch(str) {
+      return String(str || '')
+        .toLowerCase()
+        .replace(/[·•・]+/g, '.')
+        .replace(/[\s\-_\/\|:：()（）\[\]]+/g, '')
+        .replace(/[oｏ]/g, '0')
+        .replace(/[il｜]/g, '1')
+        .replace(/[sｓ]/g, '5')
+        .replace(/[bｂ]/g, '8')
+        .replace(/[zｚ]/g, '2');
+    }
+
+    function extractCleanAssetSerial(text) {
+      const s = String(text || '');
+      const m03 = s.match(/\b03[\s\-_]*([A-Z]?\d{4,12})\b/i) || s.match(/03[\s\-_]+([A-Z]?\d{4,12})/i);
+      if (m03 && m03[1]) {
+        return `03-${m03[1].toUpperCase()}`;
+      }
+      const mC = s.match(/\b(C\d{7,11})\b/i);
+      if (mC && mC[1]) {
+        return mC[1].toUpperCase();
+      }
+      return '';
+    }
+
+    function extractNormalizedIp(text) {
+      const cleaned = String(text || '')
+        .replace(/[·•・]+/g, '.')
+        .replace(/(\d)\s*\.\s*(\d)/g, '$1.$2');
+      const m = cleaned.match(/\b(10\.\d{1,3}\.\d{1,3}\.\d{1,3})\b/);
+      if (m) return m[1];
+      const digitsOnly = cleaned.replace(/[^0-9]/g, '');
+      const mCompact = digitsOnly.match(/1010(\d{1,3})(\d{1,3})/);
+      if (mCompact) return `10.10.${mCompact[1]}.${mCompact[2]}`;
+      return '';
+    }
+
+    function matchTemplateByFuzzyKeys(text) {
+      const rawStr = String(text || '');
+      const directSerial = extractCleanAssetSerial(rawStr);
+      if (directSerial) {
+        const exactTpl = KNOWN_ASSET_TEMPLATES.find(t => t.serial.toUpperCase() === directSerial.toUpperCase());
+        if (exactTpl) return exactTpl;
+      }
+
+      const ipStr = extractNormalizedIp(rawStr);
+      if (ipStr) {
+        const ipTpl = KNOWN_ASSET_TEMPLATES.find(t => t.note && t.note.includes(ipStr));
+        if (ipTpl) return ipTpl;
+      }
+
+      const fuzzyRaw = normalizeForFuzzyMatch(rawStr);
+      if (!fuzzyRaw && !rawStr) return null;
+
+      for (const tpl of KNOWN_ASSET_TEMPLATES) {
+        const hit = tpl.keys.some(k => {
+          const fk = normalizeForFuzzyMatch(k);
+          return fk.length >= 3 && fuzzyRaw.includes(fk);
+        });
+        if (hit) return tpl;
+      }
+
+      const swFuzzyMatch =
+        rawStr.match(/\b68[\s\-_*]+(\d{1,2})\b/) ||
+        fuzzyRaw.match(/68(\d{1,2})/);
+      if (swFuzzyMatch && Number(swFuzzyMatch[1]) <= 99) {
+        const codeStr = `68-${swFuzzyMatch[1]}`;
+        const swTpl = KNOWN_ASSET_TEMPLATES.find(t => t.code === codeStr);
+        if (swTpl) return swTpl;
+        return {
+          keys: [codeStr],
+          company: '麗冠',
+          name: 'DLINK交換機',
+          code: codeStr,
+          location: '客房部 / 麗冠1館、2館',
+          serial: `03-002984 (${codeStr})`,
+          note: `交換機編號 ${codeStr}`
+        };
+      }
+
+      return null;
+    }
+
+    function extractKeyCodes(txt) {
+      if (extractCleanAssetSerial(txt)) return true;
+      if (extractNormalizedIp(txt)) return true;
+      const n = normalizeForFuzzyMatch(txt);
+      return /(68\d{1,2}|1010\d{1,3}\d{1,3}|03002984|03002816|002816|002823|c020100131|c040100372|vh228|m720t|030062|a040500020|dir612|diy612|c0401\d{4,6}|0401\d{4,6}|3410sd|apeosport|010057|215)/i.test(n);
+    }
+
+    function hasAnySerialOrCodePattern(txt) {
+      const s = String(txt || '');
+      if (extractCleanAssetSerial(s)) return true;
+      if (extractNormalizedIp(s)) return true;
+      const n = normalizeForFuzzyMatch(s);
+      const has03Pattern =
+        /\b03[\s\-_]*[a-z0-9]{3,14}\b/i.test(s) ||
+        /03[\s\-_]+[a-z0-9]{2,14}/i.test(s) ||
+        /03[a-z0-9]{5,14}/i.test(n);
+
+      return has03Pattern ||
+             /(S\/?N|SERIAL|ASSET|型號|序號|編號|MAC|IP)[:\s\-]*[A-Z0-9\.\-]{3,24}/i.test(s) ||
+             /[A-Z]{1,4}[\-_]?\d{4,12}/i.test(s) ||
+             /\d{2,4}[\-_]\d{4,8}/.test(s);
+    }
+
+    async function tryDecodeBarcode(canvas) {
+      if (!window.ZXing || !ZXing.BrowserMultiFormatReader) return '';
+      try {
+        if (!zxingBarcodeReader) {
+          zxingBarcodeReader = new ZXing.BrowserMultiFormatReader();
+        }
+        const img = new Image();
+        img.src = canvas.toDataURL('image/png');
+        await new Promise((resolve, reject) => {
+          img.onload = resolve;
+          img.onerror = reject;
+        });
+        const result = await zxingBarcodeReader.decodeFromImageElement(img);
+        return result ? result.getText() : '';
+      } catch (e) {
+        return '';
+      }
+    }
+
+    function parseAndApplyLabelData(ocrText, barcodeVal, fileHintMatch) {
+      const normalized = ocrText
+        .replace(/：/g, ':')
+        .replace(/－/g, '-')
+        .replace(/—/g, '-')
+        .replace(/[•·・]+/g, '.')
+        .replace(/(\d)\s*\.\s*(\d)/g, '$1.$2');
+
+      const compactStr = normalized.replace(/\s+/g, ' ');
+      const fuzzyStr = normalizeForFuzzyMatch(`${ocrText} ${barcodeVal || ''}`);
+
+      let matchedTpl = matchTemplateByFuzzyKeys(`${ocrText} ${barcodeVal || ''}`);
+
+      if (!matchedTpl && barcodeVal) {
+        const bNorm = normalizeForFuzzyMatch(barcodeVal);
+        matchedTpl = KNOWN_ASSET_TEMPLATES.find(t =>
+          t.keys.some(k => bNorm.includes(normalizeForFuzzyMatch(k)))
+        ) || null;
+      }
+
+      if (!matchedTpl && fileHintMatch) {
+        matchedTpl = fileHintMatch;
+      }
+
+      let company = '';
+      let location = '';
+      let name = '';
+      let code = '';
+      let serial = barcodeVal ? barcodeVal.trim() : '';
+      let note = '';
+
+      if (matchedTpl) {
+        company = matchedTpl.company;
+        location = matchedTpl.location;
+        name = matchedTpl.name;
+        code = matchedTpl.code;
+        serial = matchedTpl.serial;
+        note = matchedTpl.note;
+      } else {
+        const directSerial = extractCleanAssetSerial(`${compactStr} ${barcodeVal || ''}`);
+        if (directSerial) {
+          serial = directSerial;
+        }
+
+        const ipStr = extractNormalizedIp(`${compactStr} ${barcodeVal || ''}`);
+        if (ipStr) note = `IP: ${ipStr}`;
+
+        if (/麗冠實業/.test(compactStr)) company = '麗冠實業股份有限公司';
+        else if (/(麗冠|客房部|030062|010053|002823|C020100131|C040100372)/.test(compactStr) || /(麗冠|客房部|030062)/.test(fuzzyStr)) company = '麗冠';
+        else {
+          const cm = compactStr.match(/(萬甲|時代|台具|浮雲|廣成|FUJIFILM|LENOVO|ASUS)/i);
+          if (cm) company = cm[1].toUpperCase();
+        }
+
+        const modelMatch = compactStr.match(/\b(VH\d{2,4}|M720T|DIR-?612|DIY-?612|3410SD|ApeosPort)\b/i) || fuzzyStr.match(/(vh\d{2,4}|m720t|dir612|diy612|3410sd|apeosport)/i);
+        if (modelMatch) {
+          code = modelMatch[1].toUpperCase().replace(/^DIY/, 'DIR');
+          if (/M720T/i.test(code)) {
+            name = 'LENOVO M720T 商用桌上型電腦';
+          } else if (/VH228/i.test(code)) {
+            name = '螢幕ASUS VH228';
+          } else if (/612/i.test(code)) {
+            name = 'D-LINK雙頻無線路由器';
+          }
+        }
+
+        if (!name) {
+          if (/電腦主機|主機/.test(compactStr)) {
+            name = /ASUS/i.test(compactStr) ? 'ASUS電腦主機' : '電腦主機';
+          } else if (/螢幕\s*\/?\s*華碩|華碩.*螢幕/.test(compactStr)) {
+            name = '螢幕/華碩';
+          } else if (/印表機|雷射/.test(compactStr)) {
+            name = '印表機/黑白雷射';
+          } else if (/21\s*[\.,]?\s*5|215|液晶|螢幕|lcd|led/i.test(fuzzyStr)) {
+            name = 'LED液晶螢幕 21.5';
+            if (!note) note = '財產標籤（無條碼）';
+          } else if (serial) {
+            name = '公司資產';
+          }
+        }
+
+        const swMatch = compactStr.match(/\b68[\s\-_*]+(\d{1,2})\b/) || fuzzyStr.match(/68(\d{1,2})/);
+        if (swMatch && Number(swMatch[1]) <= 99) {
+          name = 'DLINK交換機';
+          code = `68-${swMatch[1]}`;
+          serial = `03-002984 (${code})`;
+        }
+
+        const spaceMatch = compactStr.match(/(010053[\s\-]*1館[^\s]*|1館\s*2F[^\s]*|第\d+空間)/i);
+        if (spaceMatch) {
+          const sp = spaceMatch[1].replace(/\s+/g, '');
+          if (!note) note = sp.startsWith('010053') ? sp : `010053-${sp}`;
+          location = /客房部/.test(compactStr) ? `客房部 / ${sp.replace(/^010053[\s\-]*/, '')}` : sp;
+        }
+
+        const roomCodeMatch = compactStr.match(/(030062[\-\s]*1MF[^\s]*)/i);
+        if (roomCodeMatch) {
+          note = note ? `${note} | ${roomCodeMatch[1]}` : roomCodeMatch[1];
+        }
+
+        if (!location && /客房部/.test(compactStr)) {
+          location = roomCodeMatch ? `客房部 / ${roomCodeMatch[1]}` : '客房部';
+        }
+        if (!location && /1館/.test(compactStr)) {
+          location = location ? `${location} / 麗冠1館、2館` : '麗冠1館、2館';
+        }
+
+        if (!serial) {
+          const snMatch = fuzzyStr.match(/03([a-z0-9]{5,12})/i);
+          if (snMatch) {
+            serial = `03-${snMatch[1].toUpperCase()}`;
+          }
+        }
+        if (!serial) {
+          const labeledSn = compactStr.match(/(?:S\/?N|SERIAL|ASSET|序號|資產編號|設備編號|編號)[:\s\-]*([A-Z0-9\-\.]{4,24})/i);
+          if (labeledSn && labeledSn[1]) {
+            serial = labeledSn[1].trim().toUpperCase();
+          }
+        }
+        if (!serial) {
+          const tokens = compactStr
+            .split(/[^A-Za-z0-9\-_\.]+/)
+            .map(t => t.trim())
+            .filter(t => t.length >= 5 && t.length <= 24 && /[A-Za-z]/.test(t) && /\d/.test(t) && !/^(WINDOWS|SYSTEM|MODEL|VERSION|RATING|INPUT|OUTPUT|MADEIN|CHINA|TAIWAN)$/i.test(t));
+          if (tokens.length > 0) {
+            tokens.sort((a, b) => b.length - a.length);
+            serial = tokens[0].toUpperCase();
+          }
+        }
+      }
+
+      const today = getFormattedDate();
+      document.getElementById('f_serial').value = serial;
+      document.getElementById('f_company').value = company;
+      document.getElementById('f_name').value = name;
+      document.getElementById('f_code').value = code;
+      document.getElementById('f_location').value = location;
+      document.getElementById('f_date').value = today;
+      document.getElementById('f_note').value = note;
+
+      handleScannedResultSave(serial, company, name, code, location, today, note);
+    }
+
+    function mirrorStatusToCloudAndAsset(serial, code, checked, dateStr, note = null, ts = Date.now()) {
+      const sLow = String(serial || '').trim().toLowerCase();
+      const cLow = String(code || '').trim().toLowerCase();
+      const normS = normalizeForFuzzyMatch(serial);
+
+      cloudRowsCache.forEach(cr => {
+        const crA = String(cr.assetId || '').trim().toLowerCase();
+        const crE = String(cr.equipCode || '').trim().toLowerCase();
+        const normCr = normalizeForFuzzyMatch(cr.assetId || cr.equipCode);
+        const hit =
+          (sLow && (crA === sLow || crE === sLow || (normS && normCr && (normCr.includes(normS) || normS.includes(normCr))))) ||
+          (cLow && (crA === cLow || crE === cLow));
+        if (hit) {
+          cr.checked = Boolean(checked);
+          cr.date = checked ? (dateStr || getFormattedDate()) : '';
+          cr.updatedAt = ts;
+          if (note !== null && note !== undefined) cr.note = note;
+        }
+      });
+
+    }
+
+    async function handleScannedResultSave(serial, company, name, code, location, dateStr, note) {
+      if (!serial) {
+        setStatus('⚠️ 未讀到明確白底序號，請微調角度滑桿或手動輸入序號', 'warn');
+        currentEditingId = null;
+        return;
+      }
+
+      const nowTs = Date.now();
+      const effectiveDate = dateStr || getFormattedDate();
+
+      const normSerial = normalizeForFuzzyMatch(serial);
+      const existingIndex = inventoryData.findIndex(
+        item => normalizeForFuzzyMatch(item.serial) === normSerial ||
+               item.serial.trim().toLowerCase() === serial.trim().toLowerCase()
+      );
+
+      if (existingIndex !== -1) {
+        const existingItem = inventoryData[existingIndex];
+        existingItem.checked = true;
+        existingItem.date = effectiveDate;
+        existingItem.updatedAt = nowTs;
+        if (company && existingItem.company === '未分類') existingItem.company = company;
+        if (name && existingItem.name === '未知設備') existingItem.name = name;
+        if (code && !existingItem.code) existingItem.code = code;
+        if (location && !existingItem.location) existingItem.location = location;
+        if (note && !existingItem.note.includes(note)) {
+          existingItem.note = existingItem.note ? `${existingItem.note} | ${note}` : note;
+        }
+        if (currentImageDataUrl) {
+          existingItem.hasPhoto = true;
+          existingItem.photoName = currentImageFileName || `${serial}.jpg`;
+          await savePhotoToDB(existingItem.id, existingItem.photoName, currentImageDataUrl);
+        }
+        currentEditingId = existingItem.id;
+        mirrorStatusToCloudAndAsset(existingItem.serial, existingItem.code, true, existingItem.date, existingItem.note, nowTs);
+        saveToLocal();
+        setStatus(`🚨 【已拍過・白底即盤點】${existingItem.serial}（已打勾、寫入日期 ${effectiveDate} 並同步上傳雲端）`, 'duplicate');
+      } else {
+        const newId = 'item_' + nowTs;
+        const hasPhoto = Boolean(currentImageDataUrl);
+        const photoName = hasPhoto ? (currentImageFileName || `${serial}.jpg`) : '';
+        if (hasPhoto) {
+          await savePhotoToDB(newId, photoName, currentImageDataUrl);
+        }
+
+        const newItem = {
+          id: newId,
+          checked: true,
+          date: effectiveDate,
+          updatedAt: nowTs,
+          company: company || '未分類',
+          name: name || '未知設備',
+          code: code || '',
+          location: location || '',
+          serial: serial,
+          note: note || '',
+          hasPhoto,
+          photoName
+        };
+        inventoryData.unshift(newItem);
+        currentEditingId = newId;
+        mirrorStatusToCloudAndAsset(newItem.serial, newItem.code, true, newItem.date, newItem.note, nowTs);
+        saveToLocal();
+        setStatus(`✅ 【白底即盤點】已打勾並寫入日期 ${effectiveDate}：${serial}（同步上傳雲端中）`, 'success');
+      }
+    }
+
+    function autoSaveCurrent() {
+      const serial = document.getElementById('f_serial').value.trim();
+      const company = document.getElementById('f_company').value.trim();
+      const name = document.getElementById('f_name').value.trim();
+      const code = document.getElementById('f_code').value.trim();
+      const location = document.getElementById('f_location').value.trim();
+      const dateStr = document.getElementById('f_date').value.trim() || getFormattedDate();
+      const note = document.getElementById('f_note').value.trim();
+
+      if (!serial) return;
+
+      const nowTs = Date.now();
+      if (currentEditingId) {
+        const idx = inventoryData.findIndex(x => x.id === currentEditingId);
+        if (idx !== -1) {
+          const dup = inventoryData.find((x, i) => i !== idx && x.serial.toLowerCase() === serial.toLowerCase());
+          if (dup) {
+            setStatus(`🚨 【已拍過】序號 ${serial} 已存在於清單中！`, 'duplicate');
+          } else {
+            setStatus(`💾 已自動儲存並同步雲端：${serial} (${dateStr})`, 'info');
+          }
+          inventoryData[idx] = {
+            ...inventoryData[idx],
+            checked: true,
+            serial,
+            company,
+            name,
+            code,
+            location,
+            date: dateStr,
+            updatedAt: nowTs,
+            note
+          };
+          mirrorStatusToCloudAndAsset(serial, code, true, dateStr, note, nowTs);
+          saveToLocal();
+          return;
+        }
+      }
+
+      handleScannedResultSave(serial, company, name, code, location, dateStr, note);
+    }
+
+    function saveNewManual() {
+      const serial = document.getElementById('f_serial').value.trim();
+      if (!serial) {
+        setStatus('⚠️ 請至少輸入「序號」再儲存！', 'warn');
+        return;
+      }
+      currentEditingId = null;
+      handleScannedResultSave(
+        serial,
+        document.getElementById('f_company').value.trim(),
+        document.getElementById('f_name').value.trim(),
+        document.getElementById('f_code').value.trim(),
+        document.getElementById('f_location').value.trim(),
+        document.getElementById('f_date').value.trim() || getFormattedDate(),
+        document.getElementById('f_note').value.trim()
+      );
+    }
+
+    function clearForm() {
+      activeScanJobId++;
+      currentEditingId = null;
+      currentImageDataUrl = '';
+      currentImageFileName = '';
+      currentImageElement = null;
+      syncAngleControls(0);
+      document.getElementById('f_serial').value = '';
+      document.getElementById('f_company').value = '';
+      document.getElementById('f_name').value = '';
+      document.getElementById('f_code').value = '';
+      document.getElementById('f_location').value = '';
+      document.getElementById('f_date').value = getFormattedDate();
+      document.getElementById('f_note').value = '';
+      const pThumb = document.getElementById('previewThumb');
+      const cThumb = document.getElementById('cropThumb');
+      pThumb.src = '';
+      cThumb.src = '';
+      pThumb.classList.add('hidden');
+      cThumb.classList.add('hidden');
+      document.getElementById('ocrProgressText').textContent = '尚未載入照片（切分白底貼紙字與條碼，自動強化模糊對比）';
+      document.getElementById('ocrProgressBar').style.width = '0%';
+      document.getElementById('rawOcrPreview').textContent = '尚未讀取';
+      setStatus('🧹 欄位已清空，請拍攝下一台設備', 'info');
+    }
+
+    function handleGoogleQuickSearch() {
+      const input = document.getElementById('quickSearchInput');
+      const suggestBox = document.getElementById('googleSuggestBox');
+      const kw = (input.value || '').trim();
+
+      renderInventoryList();
+
+      if (!kw) {
+        suggestBox.classList.add('hidden');
+        return;
+      }
+
+      const lowerKw = kw.toLowerCase();
+      const matches = inventoryData.filter(item => {
+        const text = `${item.serial} ${item.name} ${item.code} ${item.company} ${item.location} ${item.note}`.toLowerCase();
+        return text.includes(lowerKw);
+      }).slice(0, 8);
+
+      if (matches.length === 0) {
+        suggestBox.innerHTML = `<div class="px-3 py-2 text-sm text-stone-500 font-bold">找不到包含「${escapeHtml(kw)}」的資產</div>`;
+        suggestBox.classList.remove('hidden');
+        return;
+      }
+
+      suggestBox.innerHTML = matches.map(item => {
+        const label = `${item.serial} ｜ ${item.name} ${item.code} (${item.location || item.company})`;
+        return `
+          <div onclick="pickGoogleSuggestion('${item.id}', '${escapeJsAttr(item.serial)}')"
+            class="px-3 py-2 border-b border-amber-100 hover:bg-amber-100 cursor-pointer flex items-center justify-between text-sm font-bold text-amber-950">
+            <span class="truncate">${highlightKeyword(label, kw)}</span>
+            <span class="text-xs px-1.5 py-0.5 rounded ${item.checked ? 'bg-emerald-600 text-white' : 'bg-stone-200 text-stone-700'} shrink-0 ml-1">
+              ${item.checked ? '✔已拍' : '未拍'}
+            </span>
+          </div>
+        `;
+      }).join('');
+      suggestBox.classList.remove('hidden');
+    }
+
+    function pickGoogleSuggestion(id, serial) {
+      document.getElementById('quickSearchInput').value = serial;
+      document.getElementById('googleSuggestBox').classList.add('hidden');
+      renderInventoryList();
+      selectForNote(id);
+      setStatus(`🔍 已鎖定資產：${serial}`, 'info');
+    }
+
+    function clearQuickSearch() {
+      document.getElementById('quickSearchInput').value = '';
+      document.getElementById('googleSuggestBox').classList.add('hidden');
+      renderInventoryList();
+    }
+
+    function highlightKeyword(text, kw) {
+      const safeText = escapeHtml(text);
+      const safeKw = escapeHtml(kw).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(`(${safeKw})`, 'gi');
+      return safeText.replace(regex, '<mark class="bg-amber-300 text-red-900 font-black px-0.5 rounded">$1</mark>');
+    }
+
+    function updateUI() {
+      const checkedCount = inventoryData.filter(i => i.checked).length;
+      document.getElementById('countBadge').textContent = `已拍 ${checkedCount} / ${inventoryData.length} 筆`;
+      const modePill = document.getElementById('syncModePill');
+      if (modePill) {
+        modePill.textContent = '模式：雲端唯一主檔（先抓再更）';
+      }
+      renderInventoryList();
+      populateSerialDropdown();
+    }
+
+    function renderInventoryList() {
+      const container = document.getElementById('inventoryListContainer');
+      const keyword = (document.getElementById('quickSearchInput').value || '').trim().toLowerCase();
+
+      const filtered = inventoryData.filter(item => {
+        if (!keyword) return true;
+        const searchable = `${item.serial} ${item.name} ${item.code} ${item.company} ${item.location} ${item.note}`.toLowerCase();
+        return searchable.includes(keyword);
+      });
+
+      if (filtered.length === 0) {
+        container.innerHTML = `<li class="text-center py-6 text-amber-800 font-bold text-base">📭 目前沒有符合的盤點項目</li>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map((item, idx) => `
+        <li class="px-2 py-2 ${item.checked ? 'bg-amber-50/90' : 'bg-white'} flex items-center gap-2">
+          <input type="checkbox" ${item.checked ? 'checked' : ''} onchange="toggleCheck('${item.id}')"
+            class="w-6 h-6 accent-amber-600 cursor-pointer shrink-0" />
+
+          <div class="flex-1 min-w-0 leading-snug" onclick="selectForNote('${item.id}')">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="text-xs font-black text-amber-700">${idx + 1}.</span>
+              <span class="font-black text-base text-amber-950">${escapeHtml(item.serial)}</span>
+              <span class="text-xs font-bold px-1.5 py-0.2 rounded ${item.checked ? 'bg-emerald-600 text-white' : 'bg-stone-200 text-stone-700'}">
+                ${item.checked ? '✔' + escapeHtml(item.date || getFormattedDate()) : '未盤'}
+              </span>
+            </div>
+            <div class="text-sm font-bold text-stone-800 truncate">
+              ${escapeHtml(item.name)}${item.code ? ' [' + escapeHtml(item.code) + ']' : ''} · ${escapeHtml(item.company)} · ${escapeHtml(item.location || '無位置')}
+            </div>
+            ${item.note ? `<div class="text-xs font-bold text-amber-900 truncate">📝 ${escapeHtml(item.note)}</div>` : ''}
+          </div>
+
+          <div class="flex flex-col items-end gap-1 shrink-0">
+            <a href="javascript:void(0)" onclick="openLocalPhotoLink('${item.id}')"
+              class="text-xs font-black underline ${item.hasPhoto ? 'text-blue-700' : 'text-amber-700'}">
+              ${item.hasPhoto ? '📷看照片' : '📎綁照片'}
+            </a>
+            <button type="button" onclick="selectForNote('${item.id}')" class="bg-amber-200 text-amber-950 font-bold px-2 py-0.5 rounded text-xs border border-amber-400">
+              註解
+            </button>
+          </div>
+        </li>
+      `).join('');
+    }
+
+    function toggleCheck(id) {
+      const item = inventoryData.find(x => x.id === id);
+      if (item) {
+        const nowTs = Date.now();
+        item.checked = !item.checked;
+        item.date = item.checked ? getFormattedDate() : '';
+        item.updatedAt = nowTs;
+        mirrorStatusToCloudAndAsset(item.serial, item.code, item.checked, item.date, item.note, nowTs);
+        saveToLocal();
+        setStatus(`${item.checked ? '☑️ 已打勾並寫入日期 ' + item.date : '⬜ 已取消勾選'}：${item.serial}（已排程上傳雲端）`, 'info');
+      }
+    }
+
+    async function openLocalPhotoLink(id) {
+      const item = inventoryData.find(x => x.id === id);
+      if (!item) return;
+
+      currentViewerItemId = id;
+      const viewer = document.getElementById('inlinePhotoViewer');
+      const title = document.getElementById('viewerTitle');
+      const imgEl = document.getElementById('viewerImg');
+
+      const record = await getPhotoFromDB(id);
+      if (record && record.dataUrl) {
+        title.textContent = `📷 ${item.serial} (${record.fileName || item.photoName || '本機索引'})`;
+        imgEl.src = record.dataUrl;
+        imgEl.classList.remove('hidden');
+        viewer.classList.remove('hidden');
+        setStatus(`📷 已開啟本機索引照片：${item.serial}`, 'info');
+      } else {
+        title.textContent = `📎 ${item.serial} 尚未綁定本機照片，請按右側「更換本機照片」選取`;
+        imgEl.src = '';
+        imgEl.classList.add('hidden');
+        viewer.classList.remove('hidden');
+        setStatus(`📎 此序號尚未綁定照片，可點選「更換本機照片」索引本機圖檔`, 'warn');
+      }
+    }
+
+    function closeInlinePhotoViewer() {
+      document.getElementById('inlinePhotoViewer').classList.add('hidden');
+      currentViewerItemId = null;
+    }
+
+    function relinkLocalPhoto(event) {
+      const file = event.target.files[0];
+      if (!file || !currentViewerItemId) return;
+
+      updateUploadTimeBar(file.name, '綁定照片上傳');
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const img = new Image();
+        img.onload = async function() {
+          const dataUrl = createCompressedDataUrl(img, 960, 0.72);
+          const item = inventoryData.find(x => x.id === currentViewerItemId);
+          if (item) {
+            item.hasPhoto = true;
+            item.photoName = file.name;
+            item.updatedAt = Date.now();
+            await savePhotoToDB(item.id, file.name, dataUrl);
+            saveToLocal();
+            openLocalPhotoLink(item.id);
+            setStatus(`✅ 已為 ${item.serial} 綁定本機照片：${file.name}`, 'success');
+          }
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+      event.target.value = '';
+    }
+
+    function batchIndexLocalPhotos(event) {
+      const files = Array.from(event.target.files || []);
+      if (files.length === 0) return;
+
+      updateUploadTimeBar(`${files.length} 張照片 (${files[0].name})`, '批次索引上傳');
+      const tasks = files.map(file => new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onerror = () => resolve(0);
+        reader.onload = function(e) {
+          const img = new Image();
+          img.onerror = () => resolve(0);
+          img.onload = async function() {
+            try {
+              const dataUrl = createCompressedDataUrl(img, 960, 0.72);
+              const baseName = file.name.replace(/\.[^/.]+$/, '').toLowerCase();
+
+              const target = inventoryData.find(it =>
+                baseName.includes(it.serial.toLowerCase()) ||
+                (it.code && baseName.includes(it.code.toLowerCase()))
+              );
+
+              if (target) {
+                target.hasPhoto = true;
+                target.photoName = file.name;
+                target.updatedAt = Date.now();
+                await savePhotoToDB(target.id, file.name, dataUrl);
+              } else {
+                const newId = 'photo_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+                await savePhotoToDB(newId, file.name, dataUrl);
+                inventoryData.push({
+                  id: newId,
+                  checked: false,
+                  date: '',
+                  updatedAt: Date.now(),
+                  company: '本機照片索引',
+                  name: file.name,
+                  code: '',
+                  location: '本機檔案',
+                  serial: baseName,
+                  note: '由本機檔案批次建立索引',
+                  hasPhoto: true,
+                  photoName: file.name
+                });
+              }
+              resolve(1);
+            } catch (err) {
+              resolve(0);
+            }
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      }));
+
+      Promise.all(tasks).then(results => {
+        const matchedCount = results.reduce((acc, n) => acc + n, 0);
+        saveToLocal();
+        updateCodeStats();
+        setStatus(`🗂️ 已完成 ${matchedCount} 張本機照片檔案索引！`, 'success');
+      });
+
+      event.target.value = '';
+    }
+
+    function populateSerialDropdown() {
+      const select = document.getElementById('serialDropdown');
+      const currentVal = select.value;
+      select.innerHTML = `<option value="">-- 下拉選擇序號加註解 (${inventoryData.length}筆) --</option>` +
+        inventoryData.map(item => `
+          <option value="${escapeHtml(item.id)}">
+            ${item.checked ? '✔ ' : '⬜ '}${escapeHtml(item.serial)} - ${escapeHtml(item.name)}
+          </option>
+        `).join('');
+      if (currentVal) select.value = currentVal;
+    }
+
+    function selectForNote(id) {
+      const select = document.getElementById('serialDropdown');
+      select.value = id;
+      loadSelectedSerialNote();
+    }
+
+    function loadSelectedSerialNote() {
+      const id = document.getElementById('serialDropdown').value;
+      const item = inventoryData.find(x => x.id === id);
+      document.getElementById('dropdownNoteInput').value = item ? (item.note || '') : '';
+    }
+
+    function saveDropdownNote() {
+      const id = document.getElementById('serialDropdown').value;
+      if (!id) {
+        setStatus('⚠️ 請先從下拉選單選擇一筆序號！', 'warn');
+        return;
+      }
+      const item = inventoryData.find(x => x.id === id);
+      if (item) {
+        const nowTs = Date.now();
+        item.note = document.getElementById('dropdownNoteInput').value.trim();
+        item.updatedAt = nowTs;
+        mirrorStatusToCloudAndAsset(item.serial, item.code, item.checked, item.date, item.note, nowTs);
+        saveToLocal();
+        setStatus(`✅ 已更新序號【${item.serial}】的註解並同步上傳雲端！`, 'success');
+      }
+    }
+
+    function updateCloudAssetAuditCheck(rowNum) {
+      const target = cloudRowsCache.find(r => r.rowNum === rowNum);
+      if (!target) return;
+      const nowTs = Date.now();
+      target.checked = !target.checked;
+      target.date = target.checked ? getFormattedDate() : '';
+      target.updatedAt = nowTs;
+
+      const key = String(target.assetId || target.equipCode || '').trim();
+      if (key) {
+        const idx = inventoryData.findIndex(it =>
+          it.serial.trim().toLowerCase() === key.toLowerCase() ||
+          (it.code && it.code.trim().toLowerCase() === key.toLowerCase())
+        );
+        if (idx !== -1) {
+          inventoryData[idx].checked = target.checked;
+          inventoryData[idx].date = target.date;
+          inventoryData[idx].updatedAt = nowTs;
+        } else {
+          inventoryData.unshift({
+            id: `cloud_audit_${rowNum}_${nowTs}`,
+            checked: target.checked,
+            date: target.date,
+            updatedAt: nowTs,
+            company: target.company || '雲端主檔',
+            name: target.assetName || target.equipName || '雲端資產',
+            code: target.equipCode || key,
+            location: target.location || '',
+            serial: key,
+            note: target.note || '',
+            hasPhoto: false,
+            photoName: ''
+          });
+        }
+        saveToLocal();
+      }
+      renderCloudAssetAuditTable();
+      renderCloudSheetList();
+      setStatus(`${target.checked ? '✔ 已標記已盤 ' + target.date : '⬜ 已取消已盤'}：${key || '第' + rowNum + '列'}（同步雲端中）`, 'info');
+    }
+
+    function updateCloudAssetAuditRemark(rowNum, remarkText) {
+      const target = cloudRowsCache.find(r => r.rowNum === rowNum);
+      if (!target) return;
+      const cleanNote = String(remarkText || '').trim();
+      const nowTs = Date.now();
+      target.note = cleanNote;
+      target.updatedAt = nowTs;
+
+      const key = String(target.assetId || target.equipCode || '').trim();
+      if (key) {
+        const idx = inventoryData.findIndex(it =>
+          it.serial.trim().toLowerCase() === key.toLowerCase() ||
+          (it.code && it.code.trim().toLowerCase() === key.toLowerCase())
+        );
+        if (idx !== -1) {
+          inventoryData[idx].note = cleanNote;
+          inventoryData[idx].updatedAt = nowTs;
+        } else {
+          inventoryData.unshift({
+            id: `cloud_note_${rowNum}_${nowTs}`,
+            checked: Boolean(target.checked),
+            date: target.checked ? (target.date || getFormattedDate()) : '',
+            updatedAt: nowTs,
+            company: target.company || '雲端主檔',
+            name: target.assetName || target.equipName || '雲端資產',
+            code: target.equipCode || key,
+            location: target.location || '',
+            serial: key,
+            note: cleanNote,
+            hasPhoto: false,
+            photoName: ''
+          });
+        }
+        saveToLocal();
+      }
+      renderCloudSheetList();
+      setStatus(`📝 已更新【${key || '第' + rowNum + '列'}】備註意見並同步雲端`, 'success');
+    }
+
+    function renderCloudAssetAuditTable() {
+      const tableEl = document.getElementById('cloudAssetAuditTable');
+      const summaryEl = document.getElementById('cloudAssetAuditSummary');
+      if (!tableEl) return;
+
+      const statusFilter = document.getElementById('cloudAssetFilterStatus')?.value || 'all';
+      const kw = (document.getElementById('cloudAssetSearchInput')?.value || '').trim().toLowerCase();
+
+      const totalCount = cloudRowsCache.length;
+      const checkedCount = cloudRowsCache.filter(r => Boolean(r.checked)).length;
+      if (summaryEl) {
+        summaryEl.textContent = `已盤 ${checkedCount} / ${totalCount} 筆（雲端主檔）`;
+      }
+
+      if (totalCount === 0) {
+        tableEl.innerHTML = '<tbody><tr><td class="p-6 text-center text-amber-800 font-bold text-sm">☁️ 尚無雲端資產清單，請點上方「☁️ 重新抓雲端」載入</td></tr></tbody>';
+        return;
+      }
+
+      const filtered = cloudRowsCache.filter(r => {
+        if (statusFilter === 'checked' && !r.checked) return false;
+        if (statusFilter === 'unchecked' && r.checked) return false;
+        if (!kw) return true;
+        const hay = [
+          r.company || '',
+          r.assetId || '',
+          r.assetName || '',
+          r.equipCode || '',
+          r.equipName || '',
+          r.spec || '',
+          r.location || '',
+          r.date || '',
+          r.note || ''
+        ].join(' ').toLowerCase();
+        return hay.includes(kw);
+      });
+
+      if (filtered.length === 0) {
+        tableEl.innerHTML = '<tbody><tr><td class="p-6 text-center text-amber-800 font-bold text-sm">找不到符合篩選條件的雲端資產</td></tr></tbody>';
+        return;
+      }
+
+      const theadHtml = `
+        <thead class="bg-amber-200 text-amber-950 sticky top-0 z-10">
+          <tr>
+            <th class="p-1.5 border border-amber-400 text-center w-12">打勾</th>
+            <th class="p-1.5 border border-amber-400 text-left whitespace-nowrap">公司別</th>
+            <th class="p-1.5 border border-amber-400 text-left whitespace-nowrap">設備編號</th>
+            <th class="p-1.5 border border-amber-400 text-left whitespace-nowrap">資產編號</th>
+            <th class="p-1.5 border border-amber-400 text-left whitespace-nowrap">資產名稱</th>
+            <th class="p-1.5 border border-amber-400 text-left whitespace-nowrap">位置</th>
+            <th class="p-1.5 border border-amber-400 text-center w-14 whitespace-nowrap">實盤Y</th>
+            <th class="p-1.5 border border-amber-400 text-center w-16 whitespace-nowrap">實盤日</th>
+            <th class="p-1.5 border border-amber-400 text-left min-w-[140px]">實盤備註</th>
+          </tr>
+        </thead>
+      `;
+
+      const tbodyHtml = '<tbody>' + filtered.slice(0, 250).map(r => {
+        const isChecked = Boolean(r.checked);
+        const fullAssetName = r.assetName || r.equipName || '-';
+        const shortAssetName = fullAssetName.length > 7 ? fullAssetName.slice(0, 7) : fullAssetName;
+        const fullNote = String(r.note || '');
+        const shortNote = fullNote.length > 10 ? fullNote.slice(0, 10) : fullNote;
+        return `
+          <tr class="${isChecked ? 'bg-emerald-50' : 'bg-white'} hover:bg-amber-50">
+            <td class="p-1.5 border border-amber-200 text-center">
+              <input type="checkbox" ${isChecked ? 'checked' : ''} onchange="updateCloudAssetAuditCheck(${r.rowNum})"
+                class="w-5 h-5 accent-emerald-600 cursor-pointer" />
+            </td>
+            <td class="p-1.5 border border-amber-200 text-xs font-bold text-stone-800 whitespace-nowrap">
+              ${escapeHtml(r.company || '-')}
+            </td>
+            <td class="p-1.5 border border-amber-200 text-xs font-bold text-stone-800 whitespace-nowrap">
+              ${escapeHtml(r.equipCode || '-')}
+            </td>
+            <td class="p-1.5 border border-amber-200 text-xs font-black text-amber-950 whitespace-nowrap">
+              ${escapeHtml(r.assetId || '-')}
+            </td>
+            <td class="p-1.5 border border-amber-200 text-xs font-bold text-stone-800 whitespace-nowrap" title="${escapeHtml(fullAssetName)}">
+              ${escapeHtml(shortAssetName)}
+            </td>
+            <td class="p-1.5 border border-amber-200 text-xs font-bold text-stone-700 whitespace-nowrap" title="${escapeHtml(r.location || '')}">
+              ${escapeHtml(r.location || '-')}
+            </td>
+            <td class="p-1.5 border border-amber-200 text-center text-xs font-black ${isChecked ? 'text-emerald-800' : 'text-stone-400'} whitespace-nowrap">
+              ${isChecked ? 'Y' : ''}
+            </td>
+            <td class="p-1.5 border border-amber-200 text-center text-xs font-black ${isChecked ? 'text-emerald-900' : 'text-stone-400'} whitespace-nowrap">
+              ${isChecked ? escapeHtml(r.date || getFormattedDate()) : ''}
+            </td>
+            <td class="p-1 border border-amber-200">
+              <input type="text" maxlength="10" value="${escapeHtml(shortNote)}" placeholder="限10字..." title="${escapeHtml(fullNote)}"
+                onchange="updateCloudAssetAuditRemark(${r.rowNum}, this.value.slice(0, 10))"
+                class="w-full px-1.5 py-1 text-xs font-bold border border-amber-300 rounded bg-amber-50/70 focus:bg-white focus:border-amber-600 outline-none" />
+            </td>
+          </tr>
+        `;
+      }).join('') + (filtered.length > 250 ? `<tr><td colspan="9" class="p-2 text-center text-xs font-bold text-amber-800 bg-amber-50">僅顯示前 250 筆（共 ${filtered.length} 筆，可使用上方篩選或搜尋）</td></tr>` : '') + '</tbody>';
+
+      tableEl.innerHTML = theadHtml + tbodyHtml;
+    }
+
+    function exportCloudAssetAuditExcel() {
+      if (!cloudRowsCache || cloudRowsCache.length === 0) {
+        setStatus('⚠️ 尚無雲端資產清單可匯出，請先點「☁️ 重新抓雲端」', 'warn');
+        return;
+      }
+
+      const rows = cloudRowsCache.map((r, idx) => ({
+        '項次': idx + 1,
+        '已盤點': r.checked ? 'Y' : '',
+        '盤點日期': r.checked ? (r.date || getFormattedDate()) : '',
+        '公司別': r.company || '',
+        '資產編號': r.assetId || '',
+        '資產名稱': r.assetName || '',
+        '設備編號': r.equipCode || '',
+        '設備名稱': r.equipName || '',
+        '資產規格': r.spec || '',
+        '位置': r.location || '',
+        '備註意見': r.note || ''
+      }));
+
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, '雲端資產盤點清單');
+      const fileName = `雲端資產盤點清單_${getFormattedDate().replace('/', '')}.xlsx`;
+      XLSX.writeFile(wb, fileName);
+      setStatus(`📤 已匯出 ${rows.length} 筆「雲端資產盤點清單」Excel：${fileName}`, 'success');
+    }
+
+    function exportToExcel() {
+      if (inventoryData.length === 0) {
+        setStatus('⚠️ 目前沒有資料可匯出', 'warn');
+        return;
+      }
+      const rows = inventoryData.map(item => ({
+        '盤點狀態': item.checked ? '✔ 已拍過' : '未盤點',
+        '盤點日期': item.date,
+        '公司別': item.company,
+        '品名': item.name,
+        '代號': item.code,
+        '位置': item.location,
+        '序號': item.serial,
+        '註解': item.note,
+        '本機照片索引': item.photoName || (item.hasPhoto ? '已索引' : '')
+      }));
+
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, '資產盤點清冊');
+      const fileName = `資產盤點_${getFormattedDate().replace('/', '')}.xlsx`;
+      XLSX.writeFile(wb, fileName);
+      setStatus(`📗 已成功匯出 Excel：${fileName}`, 'success');
+    }
+
+    function exportToJson() {
+      if (inventoryData.length === 0) {
+        setStatus('⚠️ 目前沒有資料可匯出', 'warn');
+        return;
+      }
+      const blob = new Blob([JSON.stringify(inventoryData, null, 2)], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const fileName = `資產盤點_${getFormattedDate().replace('/', '')}.json`;
+      a.href = url;
+      a.download = fileName;
+      a.click();
+      URL.revokeObjectURL(url);
+      setStatus(`📘 已成功匯出 JSON：${fileName}`, 'success');
+    }
+
+    function importJsonFile(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      updateUploadTimeBar(file.name, '匯入 JSON');
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          const list = Array.isArray(parsed)
+            ? parsed
+            : (Array.isArray(parsed.items) ? parsed.items : (Array.isArray(parsed.data) ? parsed.data : null));
+
+          if (!list) {
+            setStatus('❌ JSON 格式不正確，請提供陣列或 items 陣列', 'duplicate');
+            return;
+          }
+
+          let added = 0;
+          let updated = 0;
+          const nowTs = Date.now();
+
+          list.forEach((rawItem, idx) => {
+            const normalizedItem = normalizeInventoryItem(rawItem, idx);
+            normalizedItem.updatedAt = Number(rawItem.updatedAt) || nowTs;
+
+            const existingIdx = inventoryData.findIndex(
+              x => x.serial.trim().toLowerCase() === normalizedItem.serial.toLowerCase()
+            );
+
+            if (existingIdx !== -1) {
+              inventoryData[existingIdx] = {
+                ...inventoryData[existingIdx],
+                ...normalizedItem,
+                id: inventoryData[existingIdx].id
+              };
+              updated++;
+            } else {
+              inventoryData.unshift(normalizedItem);
+              added++;
+            }
+
+            mirrorStatusToCloudAndAsset(
+              normalizedItem.serial,
+              normalizedItem.code,
+              normalizedItem.checked,
+              normalizedItem.date,
+              normalizedItem.note,
+              normalizedItem.updatedAt
+            );
+          });
+
+          saveToLocal();
+          updateCodeStats();
+          setStatus(`📥 已匯入 JSON（新增 ${added} 筆、更新 ${updated} 筆）並同步雲端！`, 'success');
+        } catch (err) {
+          setStatus('❌ 解析 JSON 檔案失敗，請確認檔案編碼與格式', 'duplicate');
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = '';
+    }
+
+    function loadPhotoTemplates() {
+      let added = 0;
+      const baseTs = Date.now();
+      KNOWN_ASSET_TEMPLATES.forEach((t, idx) => {
+        if (!inventoryData.some(x => x.serial === t.serial)) {
+          inventoryData.push({
+            id: `tpl_${idx + 1}`,
+            checked: false,
+            date: '',
+            updatedAt: baseTs - 86400000,
+            company: t.company,
+            name: t.name,
+            code: t.code,
+            location: t.location,
+            serial: t.serial,
+            note: t.note,
+            hasPhoto: false,
+            photoName: ''
+          });
+          added++;
+        }
+      });
+      saveToLocal();
+      setStatus(`📥 已匯入 ${added} 筆照片標準範本，拍照掃到即自動打勾！`, 'success');
+    }
+
+    function confirmClearAll() {
+      const btn = document.getElementById('clearAllBtn');
+      if (clearConfirmStep === 0) {
+        clearConfirmStep = 1;
+        btn.textContent = '⚠️ 再按一次確定清空';
+        setStatus('⚠️ 確定要清空本機所有盤點資料與照片索引嗎？請在 4 秒內再按一次', 'warn');
+        clearTimeout(clearConfirmTimer);
+        clearConfirmTimer = setTimeout(() => {
+          clearConfirmStep = 0;
+          btn.textContent = '🗑️ 清空本機紀錄';
+        }, 4000);
+      } else {
+        inventoryData = [];
+        cloudRowsCache = [];
+        localStorage.removeItem(SYNC_CHECKPOINT_KEY);
+        clearPhotoDB();
+        saveToLocal(true);
+        renderCloudSheetList();
+        clearConfirmStep = 0;
+        btn.textContent = '🗑️ 清空本機快取';
+        setStatus('🗑️ 已清空本機快取（點「雲端拉取更新」可隨時從雲端重新載入）', 'info');
+      }
+    }
+
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function escapeJsAttr(str) {
+      if (!str) return '';
+      return String(str).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    }
+
+    function updateCodeStats() {
+      const htmlContent = document.documentElement.outerHTML;
+      const lines = htmlContent.split('\n').length;
+      const kb = (new Blob([htmlContent]).size / 1024).toFixed(1);
+      const storageBytes = new Blob([localStorage.getItem(STORAGE_KEY) || '']).size;
+      const storageKb = (storageBytes / 1024).toFixed(2);
+      const photoCount = inventoryData.filter(x => x.hasPhoto).length;
+
+      document.getElementById('lineCountBadge').textContent = `${lines}行 / ${kb}KB`;
+      const statsEl = document.getElementById('codeStatsText');
+      if (statsEl) statsEl.textContent = `共 ${lines} 行 (${kb} KB)`;
+      const storeEl = document.getElementById('storageSizeText');
+      if (storeEl) storeEl.textContent = `文字 ${storageKb} KB (共 ${inventoryData.length} 筆 / 已索引 ${photoCount} 張照片)`;
+    }
+
+    function downloadSelfHtml() {
+      const fullHtml = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+      const blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const fileName = `金輝快速資產盤點_${getFormattedDate().replace('/', '')}.html`;
+      a.href = url;
+      a.download = fileName;
+      a.click();
+      URL.revokeObjectURL(url);
+      setStatus('⬇️ 已下載完整 HTML 原始碼檔案！', 'success');
+    }
+
+    // ==========================================
+    // 9. Google 試算表即時雙向同步（每批10筆＋斷點續傳＋極速雙通道＋單筆容錯）
+    // ==========================================
+    const CLOUD_CONFIG_KEY = 'gold_asset_cloud_cfg_v10';
+    let cloudConfig = {
+      sheetId: '1solm5sUwULxfA43pX5Lon8sJd3YkvawLMkiBf7iT9R8',
+      gid: '1797760967',
+      gasUrl: 'https://script.google.com/macros/s/AKfycbzaUMS5_SWP8bQOKWXQSi-uF0tJ7hz1fyLFTUHIh89IDdSpYPtjDZOMbb0TfWGoL6_pjA/exec',
+      autoSync: true
+    };
+    let cloudRowsCache = [];
+    let autoPushTimer = null;
+
+    function buildItemSyncSignature(it) {
+      return [
+        String(it.serial || '').trim(),
+        String(it.code || '').trim(),
+        it.checked ? '1' : '0',
+        String(it.date || '').trim(),
+        String(it.note || '').trim()
+      ].join('|');
+    }
+
+    function loadSyncCheckpoint() {
+      try {
+        const raw = localStorage.getItem(SYNC_CHECKPOINT_KEY);
+        if (!raw) return {};
+        const parsed = JSON.parse(raw);
+        return (parsed && typeof parsed === 'object') ? parsed : {};
+      } catch (e) {
+        return {};
+      }
+    }
+
+    function saveSyncCheckpoint(cpMap) {
+      try {
+        localStorage.setItem(SYNC_CHECKPOINT_KEY, JSON.stringify(cpMap));
+      } catch (e) {}
+    }
+
+    function resetSyncCheckpoint() {
+      localStorage.removeItem(SYNC_CHECKPOINT_KEY);
+      renderCloudWriteDetails(
+        '寫回明細：已重置續傳點（下次將完整重傳全部項目）',
+        '預估：--（每批 10 筆）',
+        ['已清除本機同步續傳紀錄']
+      );
+      setStatus('🔄 已重置雲端續傳點，下次寫回將完整傳送全部項目', 'info');
+    }
+
+    function loadCloudConfig() {
+      try {
+        const raw = localStorage.getItem(CLOUD_CONFIG_KEY);
+        if (raw) {
+          cloudConfig = { ...cloudConfig, ...JSON.parse(raw) };
+        }
+      } catch (e) {}
+      const idEl = document.getElementById('gsheetIdInput');
+      const gidEl = document.getElementById('gsheetGidInput');
+      const urlEl = document.getElementById('gasWebAppUrlInput');
+      const btnEl = document.getElementById('autoCloudSyncBtn');
+      if (idEl) idEl.value = cloudConfig.sheetId;
+      if (gidEl) gidEl.value = cloudConfig.gid;
+      if (!cloudConfig.gasUrl) cloudConfig.gasUrl = 'https://script.google.com/macros/s/AKfycbzaUMS5_SWP8bQOKWXQSi-uF0tJ7hz1fyLFTUHIh89IDdSpYPtjDZOMbb0TfWGoL6_pjA/exec';
+      if (urlEl) urlEl.value = cloudConfig.gasUrl;
+      if (btnEl) btnEl.textContent = cloudConfig.autoSync ? '🔄 自動同步：開' : '⏸️ 自動同步：關';
+    }
+
+    function saveCloudConfig() {
+      const idEl = document.getElementById('gsheetIdInput');
+      const gidEl = document.getElementById('gsheetGidInput');
+      const urlEl = document.getElementById('gasWebAppUrlInput');
+      if (idEl) cloudConfig.sheetId = idEl.value.trim() || '1solm5sUwULxfA43pX5Lon8sJd3YkvawLMkiBf7iT9R8';
+      if (gidEl) cloudConfig.gid = gidEl.value.trim() || '1797760967';
+      if (urlEl) cloudConfig.gasUrl = urlEl.value.trim();
+      try {
+        localStorage.setItem(CLOUD_CONFIG_KEY, JSON.stringify(cloudConfig));
+      } catch (e) {}
+    }
+
+    function toggleAutoCloudSync() {
+      cloudConfig.autoSync = !cloudConfig.autoSync;
+      saveCloudConfig();
+      const btnEl = document.getElementById('autoCloudSyncBtn');
+      if (btnEl) btnEl.textContent = cloudConfig.autoSync ? '🔄 自動同步：開' : '⏸️ 自動同步：關';
+      setStatus(cloudConfig.autoSync ? '🔄 已開啟自動雲端雙向同步' : '⏸️ 已暫停自動雲端同步', 'info');
+    }
+
+    function toggleGasCodeHelper() {
+      const box = document.getElementById('gasCodeHelperBox');
+      if (box) box.classList.toggle('hidden');
+    }
+
+    function copyGasScriptCode() {
+      const ta = document.getElementById('gasScriptSample');
+      if (!ta) return;
+      ta.select();
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(ta.value).then(() => {
+          setStatus('📋 已複製 Apps Script 程式碼，請貼到試算表部署！', 'success');
+        }).catch(() => {
+          document.execCommand('copy');
+          setStatus('📋 已複製 Apps Script 程式碼！', 'success');
+        });
+      } else {
+        document.execCommand('copy');
+        setStatus('📋 已複製 Apps Script 程式碼！', 'success');
+      }
+    }
+
+    function loadSheetViaGvizJsonp(sheetId, gid) {
+      return new Promise((resolve, reject) => {
+        const cbName = '__gsheet_gviz_cb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+        const script = document.createElement('script');
+        const timer = setTimeout(() => {
+          cleanup();
+          reject(new Error('Google 試算表 JSONP 連線逾時（請確認試算表開啟「知道連結的人皆可檢視」）'));
+        }, 15000);
+
+        function cleanup() {
+          clearTimeout(timer);
+          try { delete window[cbName]; } catch (e) { window[cbName] = undefined; }
+          if (script.parentNode) script.parentNode.removeChild(script);
+        }
+
+        window[cbName] = function(resp) {
+          cleanup();
+          if (!resp || resp.status === 'error' || !resp.table) {
+            const reason = (resp && resp.errors && resp.errors[0] && resp.errors[0].detailed_message) || '試算表權限或工作表 GID 錯誤';
+            reject(new Error(reason));
+            return;
+          }
+          const cols = (resp.table.cols || []).map((c, idx) => String((c && (c.label || c.id)) || `欄位_${idx + 1}`).trim());
+          const rows = (resp.table.rows || []).map(r => {
+            const cells = (r && r.c) || [];
+            return cols.map((_, cIdx) => {
+              const cell = cells[cIdx];
+              if (!cell) return '';
+              if (cell.f !== undefined && cell.f !== null) return String(cell.f);
+              if (cell.v !== undefined && cell.v !== null) return String(cell.v);
+              return '';
+            });
+          });
+          const hasChineseHeaderInCols = cols.some(h => /(資產編號|設備編號|公司別|位置|盤點)/.test(h));
+          if (!hasChineseHeaderInCols && rows.length > 0 && rows[0].some(v => /(資產編號|設備編號|公司別|位置|盤點)/.test(v))) {
+            resolve(rows);
+          } else {
+            resolve([cols, ...rows]);
+          }
+        };
+
+        script.onerror = function() {
+          cleanup();
+          reject(new Error('無法載入 Google 試算表腳本（請確認網路與連結檢視權限）'));
+        };
+
+        const tqx = encodeURIComponent(`out:json;responseHandler:${cbName}`);
+        script.src = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(sheetId)}/gviz/tq?gid=${encodeURIComponent(gid)}&headers=1&tqx=${tqx}&_t=${Date.now()}`;
+        document.body.appendChild(script);
+      });
+    }
+
+    function loadSheetViaGasJsonp(gasUrl, gid) {
+      return new Promise((resolve, reject) => {
+        if (!gasUrl) {
+          reject(new Error('未設定 GAS URL'));
+          return;
+        }
+        const cbName = '__gas_cb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+        const script = document.createElement('script');
+        const timer = setTimeout(() => {
+          cleanup();
+          reject(new Error('GAS 讀取逾時'));
+        }, 12000);
+
+        function cleanup() {
+          clearTimeout(timer);
+          try { delete window[cbName]; } catch (e) { window[cbName] = undefined; }
+          if (script.parentNode) script.parentNode.removeChild(script);
+        }
+
+        window[cbName] = function(data) {
+          cleanup();
+          if (data && data.ok && Array.isArray(data.rows)) {
+            resolve(data.rows);
+          } else {
+            reject(new Error('GAS 未回傳 rows（請更新部署包含 doGet 的腳本）'));
+          }
+        };
+
+        script.onerror = function() {
+          cleanup();
+          reject(new Error('GAS JSONP 載入失敗'));
+        };
+
+        const sep = gasUrl.includes('?') ? '&' : '?';
+        script.src = `${gasUrl}${sep}gid=${encodeURIComponent(gid)}&callback=${cbName}&_t=${Date.now()}`;
+        document.body.appendChild(script);
+      });
+    }
+
+    function sendBatchViaJsonpPush(gasUrl, payloadObj, timeoutMs = 12000) {
+      return new Promise((resolve, reject) => {
+        const cbName = '__gas_push_cb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+        const script = document.createElement('script');
+        const timer = setTimeout(() => {
+          cleanup();
+          reject(new Error(`JSONP 寫回逾時（${Math.round(timeoutMs / 1000)}s），請確認 GAS 已部署且存取權為「任何人」`));
+        }, timeoutMs);
+
+        function cleanup() {
+          clearTimeout(timer);
+          try { delete window[cbName]; } catch (e) { window[cbName] = undefined; }
+          if (script.parentNode) script.parentNode.removeChild(script);
+        }
+
+        window[cbName] = function(resp) {
+          cleanup();
+          if (!resp || resp.ok === false) {
+            reject(new Error((resp && resp.error) || 'GAS 回報寫入失敗'));
+          } else {
+            resolve(resp);
+          }
+        };
+
+        script.onerror = function() {
+          cleanup();
+          reject(new Error('JSONP 腳本載入失敗或網址長度超過上限'));
+        };
+
+        const sep = gasUrl.includes('?') ? '&' : '?';
+        const encodedData = encodeURIComponent(JSON.stringify(payloadObj));
+        const fullUrl = `${gasUrl}${sep}action=push&gid=${encodeURIComponent(payloadObj.gid || '')}&sheetId=${encodeURIComponent(payloadObj.sheetId || '')}&data=${encodedData}&callback=${cbName}&_t=${Date.now()}`;
+        if (fullUrl.length > 7800) {
+          cleanup();
+          reject(new Error(`單批網址參數過長（${fullUrl.length} 字元）`));
+          return;
+        }
+        script.src = fullUrl;
+        document.body.appendChild(script);
+      });
+    }
+
+    async function sendBatchViaPost(gasUrl, payloadObj, timeoutMs = 15000) {
+      const ctrl = new AbortController();
+      const tId = setTimeout(() => ctrl.abort('POST 逾時'), timeoutMs);
+      try {
+        const res = await fetch(gasUrl, {
+          method: 'POST',
+          redirect: 'follow',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payloadObj),
+          signal: ctrl.signal
+        });
+        clearTimeout(tId);
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+        const text = await res.text();
+        let data = null;
+        try {
+          data = JSON.parse(text);
+        } catch (parseErr) {
+          throw new Error('GAS 回傳非 JSON 格式，請確認已重新部署新版本');
+        }
+        if (!data || data.ok === false) {
+          throw new Error((data && data.error) || 'GAS 寫入失敗');
+        }
+        return data;
+      } catch (err) {
+        clearTimeout(tId);
+        const reasonText = (err && err.name === 'AbortError')
+          ? `POST 逾時（${Math.round(timeoutMs / 1000)}s）`
+          : ((err && err.message) || 'POST 連線失敗');
+        throw new Error(reasonText);
+      }
+    }
+
+    async function sendSingleChunkWithFallback(gasUrl, sheetId, gid, chunk, batchLabel) {
+      const compactItems = chunk.map(x => ({
+        serial: String(x.serial || '').trim(),
+        code: String(x.code || '').trim(),
+        checked: x.checked ? 1 : 0,
+        date: x.checked ? String(x.date || getFormattedDate()).trim() : '',
+        note: String(x.note || '').trim()
+      }));
+      const payload = {
+        sheetId,
+        gid,
+        updatedAt: new Date().toISOString(),
+        items: compactItems
+      };
+
+      try {
+        const postResp = await sendBatchViaPost(gasUrl, payload, 15000);
+        const updCnt = (postResp && typeof postResp.updated === 'number') ? postResp.updated : 0;
+        const matchCnt = (postResp && typeof postResp.matched === 'number') ? postResp.matched : compactItems.length;
+        return {
+          ok: true,
+          channel: `POST已確認(比對${matchCnt}筆/更新${updCnt}筆)`,
+          updatedCount: updCnt,
+          matchedCount: matchCnt
+        };
+      } catch (postErr) {
+        try {
+          const resp = await sendBatchViaJsonpPush(gasUrl, payload, 12000);
+          const updCnt = (resp && typeof resp.updated === 'number') ? resp.updated : 0;
+          const matchCnt = (resp && typeof resp.matched === 'number') ? resp.matched : compactItems.length;
+          return {
+            ok: true,
+            channel: `JSONP已確認(比對${matchCnt}筆/更新${updCnt}筆)`,
+            updatedCount: updCnt,
+            matchedCount: matchCnt
+          };
+        } catch (jsonpErr) {
+          throw new Error(`${batchLabel}：${postErr.message} / ${jsonpErr.message}`);
+        }
+      }
+    }
+
+    let lastCloudPullAt = 0;
+
+    async function syncWithCloudMaster(silent = false) {
+      await pullFromGoogleSheet(silent, { preserveLocalDirty: true });
+    }
+
+    async function pullFromGoogleSheet(silent = false, options = {}) {
+      const preserveLocalDirty = options.preserveLocalDirty !== undefined ? Boolean(options.preserveLocalDirty) : true;
+      const badge = document.getElementById('cloudSyncStatusBadge');
+      if (badge) badge.textContent = '⏳ 正在從雲端主檔拉取最新資料...';
+      if (!silent) setStatus('☁️ 正在抓取雲端 Google 試算表最新狀態...', 'info');
+
+      try {
+        let aoa = null;
+        try {
+          aoa = await loadSheetViaGvizJsonp(cloudConfig.sheetId, cloudConfig.gid);
+        } catch (gvizErr) {
+          if (cloudConfig.gasUrl) {
+            aoa = await loadSheetViaGasJsonp(cloudConfig.gasUrl, cloudConfig.gid);
+          } else {
+            throw gvizErr;
+          }
+        }
+
+        if (!aoa || aoa.length < 2) {
+          throw new Error('試算表無有效資料列');
+        }
+
+        const headers = aoa[0].map(h => String(h || '').trim());
+        const idxCompany = headers.indexOf('公司別');
+        const idxEquipCode = headers.indexOf('設備編號');
+        const idxEquipName = headers.indexOf('設備名稱');
+        const idxAssetId = headers.indexOf('資產編號');
+        const idxAssetName = headers.indexOf('資產名稱');
+        const idxSpec = headers.indexOf('資產規格');
+        const idxLoc = headers.indexOf('位置');
+        const idxCheck1 = headers.indexOf('盤點Y');
+        const idxDate1 = headers.indexOf('盤點日');
+        const idxCheck2 = headers.indexOf('實盤Y');
+        const idxDate2 = headers.indexOf('實盤日');
+        const idxNote = headers.indexOf('實盤備註') !== -1 ? headers.indexOf('實盤備註') : headers.indexOf('備註');
+
+        const checkpoint = loadSyncCheckpoint();
+        const today = getFormattedDate();
+        const parsedRows = [];
+        let changedCount = 0;
+        let preservedDirtyCount = 0;
+
+        for (let r = 1; r < aoa.length; r++) {
+          const line = aoa[r];
+          if (!line || line.every(c => !String(c || '').trim())) continue;
+
+          const company = idxCompany !== -1 ? String(line[idxCompany] || '').trim() : '';
+          const equipCode = idxEquipCode !== -1 ? String(line[idxEquipCode] || '').trim() : '';
+          const equipName = idxEquipName !== -1 ? String(line[idxEquipName] || '').trim() : '';
+          const assetId = idxAssetId !== -1 ? String(line[idxAssetId] || '').trim() : '';
+          const assetName = idxAssetName !== -1 ? String(line[idxAssetName] || '').trim() : '';
+          const spec = idxSpec !== -1 ? String(line[idxSpec] || '').trim() : '';
+          const location = idxLoc !== -1 ? String(line[idxLoc] || '').trim() : '';
+
+          const c1 = idxCheck1 !== -1 ? String(line[idxCheck1] || '').trim().toUpperCase() : '';
+          const c2 = idxCheck2 !== -1 ? String(line[idxCheck2] || '').trim().toUpperCase() : '';
+          const cloudChecked = (c1 === 'Y' || c1 === 'TRUE' || c1 === '✔' || c2 === 'Y' || c2 === 'TRUE' || c2 === '✔');
+
+          const rawCloudDate = (idxDate2 !== -1 && String(line[idxDate2] || '').trim())
+            ? String(line[idxDate2] || '').trim()
+            : (idxDate1 !== -1 ? String(line[idxDate1] || '').trim() : '');
+          const cloudDate = cloudChecked ? (rawCloudDate || today) : rawCloudDate;
+          const cloudNote = idxNote !== -1 ? String(line[idxNote] || '').trim() : '';
+          const cloudTs = parseDateToTimestamp(cloudDate, cloudChecked ? Date.now() - 3600000 : 0);
+
+          const primarySerial = assetId || equipCode || `ROW_${r + 1}`;
+          const localIdx = inventoryData.findIndex(it =>
+            it.serial.trim().toLowerCase() === primarySerial.toLowerCase() ||
+            (assetId && it.serial.toLowerCase().includes(assetId.toLowerCase())) ||
+            (equipCode && it.code && it.code.toLowerCase() === equipCode.toLowerCase())
+          );
+          const localMatch = localIdx !== -1 ? inventoryData[localIdx] : null;
+
+          // 判斷本機是否有「尚未寫回雲端的新異動」(sig 與 checkpoint 不一致)
+          const hasUnpushedLocalEdit = Boolean(
+            preserveLocalDirty &&
+            localMatch &&
+            checkpoint[localMatch.serial] !== undefined &&
+            checkpoint[localMatch.serial] !== buildItemSyncSignature(localMatch)
+          );
+
+          let finalChecked = cloudChecked;
+          let finalDate = cloudChecked ? (cloudDate || today) : '';
+          let finalNote = cloudNote || (localMatch ? localMatch.note : '') || '';
+          let finalTs = cloudTs;
+
+          if (hasUnpushedLocalEdit) {
+            // 保留本機剛修改尚未上傳的狀態，並補齊雲端主檔基本欄位
+            finalChecked = Boolean(localMatch.checked);
+            finalDate = localMatch.checked ? (localMatch.date || today) : '';
+            finalNote = localMatch.note || cloudNote || '';
+            finalTs = Number(localMatch.updatedAt) || Date.now();
+            preservedDirtyCount++;
+          } else if (localMatch) {
+            if (localMatch.checked !== finalChecked || (finalChecked && localMatch.date !== finalDate) || (cloudNote && localMatch.note !== finalNote)) {
+              localMatch.checked = finalChecked;
+              localMatch.date = finalDate;
+              localMatch.note = finalNote;
+              localMatch.updatedAt = finalTs;
+              changedCount++;
+            }
+            if (company && (!localMatch.company || localMatch.company === '未分類')) localMatch.company = company;
+            if ((assetName || equipName) && (!localMatch.name || localMatch.name === '未知設備')) localMatch.name = assetName || equipName;
+            if (equipCode && !localMatch.code) localMatch.code = equipCode;
+            if (location && !localMatch.location) localMatch.location = location;
+            // 同步更新 checkpoint 為雲端最新一致狀態，避免重複上傳未異動資料
+            checkpoint[localMatch.serial] = buildItemSyncSignature(localMatch);
+          } else {
+            const createdItem = {
+              id: `cloud_${r}_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+              checked: finalChecked,
+              date: finalDate,
+              updatedAt: finalTs,
+              company: company || '雲端主檔',
+              name: assetName || equipName || '雲端資產',
+              code: equipCode || assetId,
+              location: location,
+              serial: primarySerial,
+              note: finalNote,
+              hasPhoto: false,
+              photoName: ''
+            };
+            inventoryData.push(createdItem);
+            checkpoint[createdItem.serial] = buildItemSyncSignature(createdItem);
+            changedCount++;
+          }
+
+          parsedRows.push({
+            rowNum: r + 1,
+            company,
+            equipCode,
+            equipName,
+            assetId,
+            assetName,
+            spec,
+            location,
+            checked: finalChecked,
+            date: finalDate,
+            updatedAt: finalTs,
+            note: finalNote
+          });
+        }
+
+        saveSyncCheckpoint(checkpoint);
+        cloudRowsCache = parsedRows;
+        lastCloudPullAt = Date.now();
+
+        if (changedCount > 0) {
+          saveToLocal(true);
+        } else {
+          updateUI();
+        }
+        renderCloudSheetList();
+
+        const nowTime = new Date().toTimeString().slice(0, 8);
+        if (badge) {
+          badge.textContent = `✅ 已同步雲端主檔 ${parsedRows.length} 筆（${nowTime}）`;
+        }
+        if (!silent) {
+          const extraNote = preservedDirtyCount > 0 ? `，保留本機 ${preservedDirtyCount} 筆待傳修改` : '';
+          setStatus(`☁️ 已抓回雲端最新主檔 ${parsedRows.length} 筆（更新本機 ${changedCount} 筆${extraNote}）`, 'success');
+        }
+        return true;
+      } catch (err) {
+        const msg = err && err.message ? err.message : '連線失敗';
+        if (badge) {
+          badge.textContent = `⚠️ 雲端拉取提示：${msg}`;
+        }
+        if (!silent) {
+          setStatus(`⚠️ 雲端拉取未完成：${msg}`, 'warn');
+        }
+        return false;
+      }
+    }
+
+    function renderCloudSheetList() {
+      if (typeof renderCloudAssetAuditTable === 'function') renderCloudAssetAuditTable();
+      const container = document.getElementById('cloudSheetListContainer');
+      if (!container) return;
+      const kw = (document.getElementById('cloudSearchInput')?.value || '').trim().toLowerCase();
+
+      if (cloudRowsCache.length === 0) {
+        container.innerHTML = `<div class="text-center py-8 text-amber-800 font-bold text-sm">☁️ 尚無雲端快取資料，請點上方「⬇️ 雲端拉取更新」</div>`;
+        return;
+      }
+
+      const filtered = cloudRowsCache.filter(r => {
+        if (!kw) return true;
+        return `${r.company} ${r.assetId} ${r.assetName} ${r.equipCode} ${r.equipName} ${r.location} ${r.note}`.toLowerCase().includes(kw);
+      });
+
+      if (filtered.length === 0) {
+        container.innerHTML = `<div class="text-center py-6 text-amber-800 font-bold text-sm">找不到符合「${escapeHtml(kw)}」的雲端資產</div>`;
+        return;
+      }
+
+      const displaySlice = filtered.slice(0, 200);
+      container.innerHTML = displaySlice.map(r => `
+        <div class="p-2 rounded-xl border ${r.checked ? 'bg-emerald-50 border-emerald-500' : 'bg-white border-amber-200'} flex items-center gap-2">
+          <input type="checkbox" ${r.checked ? 'checked' : ''} onchange="toggleCloudRowCheck(${r.rowNum})"
+            class="w-6 h-6 accent-emerald-600 cursor-pointer shrink-0" />
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center justify-between gap-1">
+              <span class="font-black text-sm text-amber-950 truncate">
+                ${escapeHtml(r.assetId || r.equipCode || '無編號')} · ${escapeHtml(r.assetName || r.equipName || '')}
+              </span>
+              <span class="text-xs font-black px-1.5 py-0.5 rounded shrink-0 ${r.checked ? 'bg-emerald-600 text-white' : 'bg-stone-200 text-stone-700'}">
+                ${r.checked ? '✔ ' + escapeHtml(r.date || getFormattedDate()) : '未盤'}
+              </span>
+            </div>
+            <div class="text-xs font-bold text-stone-700 truncate">
+              公司：${escapeHtml(r.company)} ｜ 設備(${escapeHtml(r.equipCode)})：${escapeHtml(r.equipName)} ｜ 位置：${escapeHtml(r.location || '無')}
+            </div>
+            ${r.note ? `<div class="text-xs font-bold text-amber-900 truncate">📝 ${escapeHtml(r.note)}</div>` : ''}
+          </div>
+        </div>
+      `).join('') + (filtered.length > 200 ? `<div class="text-center py-2 text-xs font-bold text-amber-800">僅顯示前 200 筆（共 ${filtered.length} 筆，請輸入關鍵字精準篩選）</div>` : '');
+    }
+
+    function toggleCloudRowCheck(rowNum) {
+      const target = cloudRowsCache.find(r => r.rowNum === rowNum);
+      if (!target) return;
+      const nowTs = Date.now();
+      target.checked = !target.checked;
+      target.date = target.checked ? getFormattedDate() : '';
+      target.updatedAt = nowTs;
+
+      const key = (target.assetId || target.equipCode || '').trim();
+      if (key) {
+        const existingIdx = inventoryData.findIndex(it => it.serial.trim().toLowerCase() === key.toLowerCase());
+        if (existingIdx !== -1) {
+          inventoryData[existingIdx].checked = target.checked;
+          inventoryData[existingIdx].date = target.date;
+          inventoryData[existingIdx].updatedAt = nowTs;
+        } else {
+          inventoryData.unshift({
+            id: `cloud_chk_${rowNum}_${nowTs}`,
+            checked: target.checked,
+            date: target.date,
+            updatedAt: nowTs,
+            company: target.company || '麗冠',
+            name: target.assetName || target.equipName || '雲端資產',
+            code: target.equipCode || key,
+            location: target.location || '',
+            serial: key,
+            note: target.note || '',
+            hasPhoto: false,
+            photoName: ''
+          });
+        }
+        saveToLocal();
+      }
+      renderCloudSheetList();
+    }
+
+    function scheduleAutoCloudPush() {
+      if (!cloudConfig.autoSync || !cloudConfig.gasUrl) return;
+      clearTimeout(autoPushTimer);
+      autoPushTimer = setTimeout(() => {
+        pushToGoogleSheet(true);
+      }, 1500);
+    }
+
+    let lastAvgMsPerItem = 45;
+    let writeTimerInterval = null;
+
+    function renderCloudWriteDetails(summaryText, etaText, lines) {
+      const sumEl = document.getElementById('cloudWriteProgressSummary');
+      const etaEl = document.getElementById('cloudWriteEtaText');
+      const listEl = document.getElementById('cloudWriteDetailList');
+      if (sumEl && summaryText !== undefined) sumEl.textContent = summaryText;
+      if (etaEl && etaText !== undefined) etaEl.textContent = etaText;
+      if (listEl && Array.isArray(lines)) {
+        listEl.innerHTML = lines.map(line => `<div class="truncate">${escapeHtml(line)}</div>`).join('');
+      }
+    }
+
+    async function pushToGoogleSheet(silent = false) {
+      if (isPushingCloud) {
+        if (!silent) setStatus('⏳ 雲端寫回已在進行中，請稍候...', 'info');
+        return;
+      }
+
+      const badge = document.getElementById('cloudSyncStatusBadge');
+      if (!cloudConfig.gasUrl) {
+        if (badge) {
+          badge.textContent = '⚠️ 尚未填寫 Apps Script 網址，請點右側「📜 查看試算表寫回腳本」設定一次即可跨平台寫回';
+        }
+        renderCloudWriteDetails(
+          '寫回明細：缺少 Apps Script 網址',
+          '預估：無法估算',
+          ['尚未設定 Google Apps Script Web App 網址']
+        );
+        if (!silent) {
+          setStatus('⚠️ 請先在「☁️ 雲端同步」貼上 Apps Script 網址，才能即時寫回 Google 試算表', 'warn');
+        }
+        return;
+      }
+
+      isPushingCloud = true;
+      const pushBtn = document.getElementById('pushCloudBtn');
+      if (pushBtn) pushBtn.disabled = true;
+
+      // 換電腦或寫回前：一律先抓雲端最新主檔合併，確保不同電腦進度完全一致不覆蓋
+      if (Date.now() - lastCloudPullAt > 3000) {
+        if (badge) badge.textContent = '⏳ 寫回前先抓雲端最新主檔核對...';
+        renderCloudWriteDetails(
+          '寫回前置步驟：正在先抓取雲端最新進度...',
+          '確保多台電腦資料一致',
+          ['正在拉取 Google 試算表最新狀態並合併本機修改...']
+        );
+        if (!silent) {
+          setStatus('🔄 寫回前先抓取雲端最新進度，確保多台電腦一致...', 'info');
+        }
+        await pullFromGoogleSheet(true, { preserveLocalDirty: true });
+      }
+
+      const allMappedItems = inventoryData.map(it => ({
+        serial: it.serial,
+        code: it.code,
+        company: it.company,
+        name: it.name,
+        location: it.location,
+        checked: Boolean(it.checked),
+        date: it.checked ? (it.date || getFormattedDate()) : '',
+        updatedAt: it.updatedAt || Date.now(),
+        note: it.note,
+        sig: buildItemSyncSignature(it)
+      }));
+
+      const checkpoint = loadSyncCheckpoint();
+      const pendingItems = allMappedItems.filter(it => checkpoint[it.serial] !== it.sig);
+      const isResume = pendingItems.length > 0 && pendingItems.length < allMappedItems.length;
+      const itemsToSend = pendingItems;
+
+      if (itemsToSend.length === 0) {
+        isPushingCloud = false;
+        if (pushBtn) pushBtn.disabled = false;
+        const nowTime = new Date().toTimeString().slice(0, 8);
+        if (badge) {
+          badge.textContent = `✅ 目前已是最新狀態，無待寫回項目（${nowTime}）`;
+        }
+        renderCloudWriteDetails(
+          '寫回明細：所有項目皆與續傳點一致（0 筆待傳）',
+          `檢查於 ${nowTime}`,
+          ['如需強制全量重傳，請先點上方「重置續傳點」後再按「立即寫回雲端」']
+        );
+        if (!silent) {
+          setStatus('✅ 目前已是最新狀態，無需重複上傳（若需強制全量重傳請先點「重置續傳點」）', 'info');
+        }
+        return;
+      }
+
+      const totalItems = itemsToSend.length;
+      const startMs = performance.now();
+      const batchSize = 20;
+      const totalBatches = Math.max(1, Math.ceil(totalItems / batchSize));
+      const baseEstimateSec = Math.max(1.0, ((totalItems * lastAvgMsPerItem) / 1000) + 0.5);
+
+      const detailLines = [];
+      const previewCount = Math.min(totalItems, 10);
+      for (let i = 0; i < previewCount; i++) {
+        const it = itemsToSend[i];
+        const mark = it.checked ? `✔${it.date || getFormattedDate()}` : '未盤';
+        detailLines.push(`#${i + 1} ${it.serial || '(無序號)'} [${mark}] ${it.name || ''}${it.note ? ' / ' + it.note : ''}`);
+      }
+      if (totalItems > previewCount) {
+        detailLines.push(`...共 ${totalItems} 筆待寫回，分 ${totalBatches} 批（每批 ${batchSize} 筆）依序續傳`);
+      }
+
+      let currentSent = 0;
+      let currentBatch = 0;
+      let totalSheetUpdated = 0;
+
+      const updateRunningUi = (phaseLabel, sentCount, batchIdx) => {
+        const elapsedSec = ((performance.now() - startMs) / 1000);
+        const progressRatio = totalItems > 0 ? Math.min(0.95, sentCount / totalItems) : 0.5;
+        const estTotalSec = Math.max(baseEstimateSec, elapsedSec / Math.max(0.08, progressRatio));
+        const remSec = Math.max(0.1, estTotalSec - elapsedSec);
+        const resumeTag = isResume ? '【續傳】' : '';
+        if (badge) {
+          badge.textContent = `⏳ ${resumeTag}${phaseLabel}（${sentCount}/${totalItems} 筆・已用 ${elapsedSec.toFixed(1)}s・約剩 ${remSec.toFixed(1)}s）`;
+        }
+        renderCloudWriteDetails(
+          `寫回進度${resumeTag}：第 ${batchIdx}/${totalBatches} 批（${sentCount}/${totalItems} 筆・每批${batchSize}筆）`,
+          `已用 ${elapsedSec.toFixed(1)}s / 預估剩餘 ~${remSec.toFixed(1)}s`,
+          detailLines
+        );
+      };
+
+      updateRunningUi(`準備寫回 Google 試算表（每批${batchSize}筆）`, 0, 0);
+      if (!silent) {
+        setStatus(`⬆️ ${isResume ? '接續上次中斷點' : '開始'}寫回 Google 試算表（待傳 ${totalItems} 筆，共 ${totalBatches} 批）...`, 'info');
+      }
+
+      if (writeTimerInterval) clearInterval(writeTimerInterval);
+      writeTimerInterval = setInterval(() => {
+        updateRunningUi('正在寫回 Google 試算表', currentSent, currentBatch);
+      }, 250);
+
+      try {
+        const batches = [];
+        for (let i = 0; i < itemsToSend.length; i += batchSize) {
+          batches.push(itemsToSend.slice(i, i + batchSize));
+        }
+
+        const completedLines = [];
+
+        for (let b = 0; b < batches.length; b++) {
+          currentBatch = b + 1;
+          const chunk = batches[b];
+          updateRunningUi(`寫入第 ${currentBatch}/${batches.length} 批`, currentSent, currentBatch);
+
+          const batchResult = await sendSingleChunkWithFallback(
+            cloudConfig.gasUrl,
+            cloudConfig.sheetId,
+            cloudConfig.gid,
+            chunk,
+            `第 ${currentBatch}/${batches.length} 批`
+          );
+
+          totalSheetUpdated += (batchResult.updatedCount || 0);
+          chunk.forEach(x => {
+            if (x && x.serial) checkpoint[x.serial] = x.sig;
+          });
+          saveSyncCheckpoint(checkpoint);
+
+          currentSent += chunk.length;
+          const batchElapsed = ((performance.now() - startMs) / 1000).toFixed(1);
+          const remainingBatches = batches.length - currentBatch;
+          const avgBatchMs = (performance.now() - startMs) / currentBatch;
+          const estRemSec = Math.max(0, (remainingBatches * avgBatchMs) / 1000).toFixed(1);
+          const namesInBatch = chunk.slice(0, 5).map(x => `${x.serial}(${x.checked ? '✔' : '未盤'})`).join('、');
+          completedLines.unshift(`[第${currentBatch}/${batches.length}批・${batchResult.channel}・${batchElapsed}s] ${namesInBatch}`);
+          renderCloudWriteDetails(
+            `寫回進度：第 ${currentBatch}/${batches.length} 批完成（已傳 ${currentSent}/${totalItems} 筆・試算表實際異動 ${totalSheetUpdated} 筆）`,
+            `已用 ${batchElapsed}s / 預估剩餘 ~${estRemSec}s`,
+            completedLines.slice(0, 12)
+          );
+          if (b < batches.length - 1) {
+            await new Promise(res => setTimeout(res, 80));
+          }
+        }
+
+        clearInterval(writeTimerInterval);
+        writeTimerInterval = null;
+
+        const totalElapsedMs = Math.max(50, performance.now() - startMs);
+        lastAvgMsPerItem = Math.min(500, Math.max(5, totalElapsedMs / totalItems));
+        const totalElapsedSec = (totalElapsedMs / 1000).toFixed(2);
+        const nowTime = new Date().toTimeString().slice(0, 8);
+
+        if (badge) {
+          badge.textContent = `✅ 傳送 ${totalItems} 筆，試算表實際寫入 ${totalSheetUpdated} 筆（耗時 ${totalElapsedSec}s・${nowTime}）`;
+        }
+        renderCloudWriteDetails(
+          `寫回完成：傳送 ${totalItems} 筆，試算表實際異動 ${totalSheetUpdated} 筆（耗時 ${totalElapsedSec}s）`,
+          `完成於 ${nowTime}`,
+          completedLines.slice(0, 12)
+        );
+        if (!silent) {
+          setStatus(`✅ 寫回完成：傳送 ${totalItems} 筆，試算表實際寫入 ${totalSheetUpdated} 筆（耗時 ${totalElapsedSec} 秒）`, 'success');
+        }
+      } catch (err) {
+        clearInterval(writeTimerInterval);
+        writeTimerInterval = null;
+        const msg = (err && err.message) ? String(err.message) : '連線失敗';
+        const failElapsedSec = ((performance.now() - startMs) / 1000).toFixed(1);
+        if (badge) {
+          badge.textContent = `⚠️ 第 ${currentBatch}/${totalBatches} 批中斷（本輪已完 ${currentSent}/${totalItems} 筆・已用 ${failElapsedSec}s）`;
+        }
+        renderCloudWriteDetails(
+          `寫回中斷於第 ${currentBatch}/${totalBatches} 批（本輪已完 ${currentSent}/${totalItems} 筆・已存續傳點）`,
+          `已用 ${failElapsedSec}s / 下次接著上傳`,
+          [
+            `中斷原因：${msg}`,
+            '💡 之前已完成的批次已記錄續傳點，再次按「立即寫回雲端」會直接接著上傳',
+            '🔧 若持續逾時，請到 GAS「管理部署 → 編輯 → 建立新版本 → 部署」並確認存取權為「任何人」',
+            ...detailLines.slice(0, 6)
+          ]
+        );
+        if (!silent) {
+          setStatus(`⚠️ 寫回中斷於第 ${currentBatch}/${totalBatches} 批（已完 ${currentSent}/${totalItems} 筆・已用 ${failElapsedSec}s）：下次按寫回會接著上傳`, 'warn');
+        }
+      } finally {
+        isPushingCloud = false;
+        if (pushBtn) pushBtn.disabled = false;
+      }
+    }
+
+  </script>
+</body>
+</html>
