@@ -1,0 +1,1441 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>金輝快速資產盤點系統 vK（剪貼簿貼字 × 雲端為主 × 換電腦先抓再更）</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; font-family: 'Noto Sans TC', sans-serif; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; max-width: 100vw; overflow-x: hidden;
+      background: linear-gradient(135deg, #FFFDF5 0%, #FEF3C7 45%, #FDE68A 100%);
+      color: #451A03; min-height: 100vh;
+    }
+    .gold-card {
+      background: rgba(255, 255, 255, 0.96);
+      border: 2px solid #F59E0B;
+      box-shadow: 0 4px 14px rgba(217, 119, 6, 0.18);
+      border-radius: 14px;
+    }
+    .gold-header {
+      background: linear-gradient(90deg, #F59E0B 0%, #FBBF24 50%, #D97706 100%);
+      color: #FFFFFF; text-shadow: 0 1px 2px rgba(120, 53, 15, 0.45);
+    }
+    .gold-btn {
+      background: linear-gradient(180deg, #FBBF24 0%, #D97706 100%);
+      color: #FFFFFF; font-weight: 700; border: 1px solid #B45309;
+      box-shadow: 0 3px 6px rgba(180, 83, 9, 0.25); transition: transform 0.1s ease;
+    }
+    .gold-btn:active { transform: scale(0.97); }
+    .tab-active {
+      background: linear-gradient(180deg, #D97706 0%, #B45309 100%);
+      color: #FFFFFF !important; border-bottom: 4px solid #78350F;
+    }
+    .tab-inactive {
+      background: #FEF3C7; color: #92400E; border-bottom: 2px solid #F59E0B;
+    }
+    .scroll-panel {
+      height: calc(100vh - 335px); min-height: 200px; overflow-y: auto; overflow-x: hidden;
+    }
+    .asset-table-panel {
+      height: calc(100vh - 365px); min-height: 190px; overflow: auto;
+    }
+    .large-input {
+      font-size: 1.05rem; padding: 8px 10px; border: 2px solid #F59E0B;
+      border-radius: 10px; background: #FFFBEB; color: #451A03; width: 100%;
+    }
+    .large-input:focus { outline: none; border-color: #B45309; background: #FFFFFF; }
+    .google-suggest-box {
+      position: absolute; left: 0; right: 0; top: 100%; z-index: 40;
+      background: #FFFFFF; border: 2px solid #D97706; border-top: none;
+      border-radius: 0 0 12px 12px; box-shadow: 0 8px 20px rgba(120, 53, 15, 0.25);
+      max-height: 210px; overflow-y: auto;
+    }
+    .status-banner { min-height: 42px; transition: background-color 0.2s ease, border-color 0.2s ease; }
+    .upload-time-bar {
+      min-height: 30px;
+      background: linear-gradient(90deg, #FEF3C7 0%, #FDE68A 50%, #FEF3C7 100%);
+      border: 1.5px solid #D97706; color: #78350F;
+    }
+  </style>
+</head>
+<body class="flex flex-col justify-between">
+
+  <!-- 頂部固定區 -->
+  <div class="sticky top-0 z-30 bg-amber-50/95 backdrop-blur-sm shadow-md pb-1.5">
+    <header class="gold-header px-3 py-1.5">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="text-xl">🏆</span>
+          <div>
+            <h1 class="text-base font-black tracking-wide leading-tight">金輝快速資產盤點 vK（剪貼簿貼字・雲端為主）</h1>
+            <p class="text-xs font-bold text-amber-100">以雲端試算表為唯一主檔・換電腦自動先抓雲端再寫回・<span id="todayStr"></span></p>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span id="countBadge" class="bg-white text-amber-900 font-black px-2 py-0.5 rounded-full text-xs shadow">
+            已盤 0 筆
+          </span>
+          <button type="button" onclick="downloadSelfHtml()" title="下載本系統HTML原始碼" class="bg-amber-900 text-amber-100 px-2 py-1 rounded-lg text-xs font-bold border border-amber-300">
+            ⬇HTML
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- 集中式主要操作按鈕列（已移除拍照掃碼與選照片，改為剪貼簿放入） -->
+    <div class="grid grid-cols-3 gap-1 px-2 pt-1">
+      <button type="button" onclick="pasteFromClipboardAndApply()" class="gold-btn py-1.5 px-2 rounded-lg text-center text-xs cursor-pointer flex items-center justify-center gap-1">
+        <span>📋剪貼簿放入</span>
+      </button>
+      <label class="bg-amber-200 border border-amber-600 text-amber-950 font-bold py-1.5 px-2 rounded-lg text-center text-xs cursor-pointer flex items-center justify-center gap-1">
+        <span>📥匯入JSON</span>
+        <input type="file" id="topJsonInput" accept=".json" multiple class="hidden" onchange="importJsonFile(event)" />
+      </label>
+      <button type="button" onclick="clearForm()" class="bg-stone-200 text-stone-800 font-bold py-1.5 px-2 rounded-lg text-xs border border-stone-400">
+        🧹清空重填
+      </button>
+    </div>
+
+    <!-- 紀錄時間 Bar -->
+    <div id="uploadTimeBar" class="upload-time-bar mx-2 mt-1.5 px-3 py-1 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-between gap-2">
+      <div class="flex items-center gap-1.5 min-w-0">
+        <span>🕒 最近紀錄：</span>
+        <span id="lastUploadTimeText" class="font-black text-amber-950 truncate">尚未放入剪貼簿或檔案</span>
+      </div>
+      <span id="lastUploadFileBadge" class="text-xs bg-white/80 border border-amber-400 px-2 py-0.5 rounded text-amber-900 shrink-0 truncate max-w-[180px]">
+        無紀錄
+      </span>
+    </div>
+
+    <!-- 前端即時狀態提示區 -->
+    <div id="statusBar" class="status-banner mx-2 mt-1.5 px-3 py-1.5 rounded-xl bg-amber-100 border-2 border-amber-400 text-amber-950 font-bold text-sm sm:text-base flex items-center justify-between">
+      <span id="statusText" class="truncate">📋 請點「剪貼簿放入」或直接在下方貼上貼紙文字，自動拆解並留紀錄！</span>
+      <span id="lineCountBadge" class="text-xs bg-amber-200 px-2 py-0.5 rounded text-amber-900 shrink-0 ml-1"></span>
+    </div>
+
+    <!-- 五大功能分頁導覽列 -->
+    <nav class="grid grid-cols-5 gap-1 px-2 mt-1">
+      <button type="button" id="tabBtn-scan" onclick="switchTab('scan')" class="tab-active py-1 rounded-t-lg font-bold text-[11px] sm:text-xs text-center">
+        📋 貼字盤點
+      </button>
+      <button type="button" id="tabBtn-list" onclick="switchTab('list')" class="tab-inactive py-1 rounded-t-lg font-bold text-[11px] sm:text-xs text-center">
+        ☑️ 條列清單
+      </button>
+      <button type="button" id="tabBtn-asset" onclick="switchTab('asset')" class="tab-inactive py-1 rounded-t-lg font-bold text-[11px] sm:text-xs text-center">
+        📋 資產表核對
+      </button>
+      <button type="button" id="tabBtn-cloud" onclick="switchTab('cloud')" class="tab-inactive py-1 rounded-t-lg font-bold text-[11px] sm:text-xs text-center">
+        ☁️ 雲端主檔
+      </button>
+      <button type="button" id="tabBtn-export" onclick="switchTab('export')" class="tab-inactive py-1 rounded-t-lg font-bold text-[11px] sm:text-xs text-center">
+        📤 備份/紀錄
+      </button>
+    </nav>
+  </div>
+
+  <!-- 主內容區 -->
+  <main class="px-2 pb-2 flex-1">
+
+    <!-- 分頁 1：剪貼簿放入、貼文字上字與快速確認 -->
+    <section id="tab-scan" class="gold-card p-2.5 space-y-2">
+      <div class="bg-amber-50 border border-amber-300 rounded-xl p-2 space-y-1.5">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <label for="clipboardTextInput" class="text-sm font-black text-amber-950">
+            📋 剪貼簿貼紙文字區（支援一次貼入多張貼紙、直接 Ctrl+V / 貼上即自動上字）
+          </label>
+          <div class="flex items-center gap-1.5">
+            <button type="button" onclick="pasteFromClipboardAndApply()" class="gold-btn px-2.5 py-1 rounded text-xs">
+              📋 讀取剪貼簿並上字
+            </button>
+            <button type="button" onclick="applyClipboardTextNow()" class="bg-emerald-700 text-white font-bold px-2.5 py-1 rounded text-xs border border-emerald-900">
+              ⚡ 解析上字並留紀錄
+            </button>
+          </div>
+        </div>
+        <textarea id="clipboardTextInput" rows="6"
+          onpaste="handleClipboardPasteEvent(event)"
+          placeholder="範例：&#10;麗冠&#10;客房部&#10;HP 1920-24G 交換機&#10;010042-1館2F第42空間&#10;03 - 002477"
+          class="large-input text-sm leading-relaxed font-medium"></textarea>
+        <div class="flex items-center justify-between text-xs font-bold text-amber-900">
+          <span id="parsedBatchHint">尚未解析貼紙內容</span>
+          <span id="clipboardHistoryCount">歷史紀錄：0 筆</span>
+        </div>
+      </div>
+
+      <!-- 辨識結果表單 -->
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label for="f_serial" class="block text-sm font-black text-amber-900 mb-0.5">序號 / 資產編號 *</label>
+          <input type="text" id="f_serial" class="large-input font-black text-red-800" placeholder="自動帶入序號" oninput="autoSaveCurrent()" />
+        </div>
+        <div>
+          <label for="f_company" class="block text-sm font-black text-amber-900 mb-0.5">公司別</label>
+          <input type="text" id="f_company" class="large-input" placeholder="如：麗冠" oninput="autoSaveCurrent()" />
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label for="f_name" class="block text-sm font-black text-amber-900 mb-0.5">品名</label>
+          <input type="text" id="f_name" class="large-input" placeholder="如：HP 1920-24G 交換機" oninput="autoSaveCurrent()" />
+        </div>
+        <div>
+          <label for="f_code" class="block text-sm font-black text-amber-900 mb-0.5">代號 / 型號</label>
+          <input type="text" id="f_code" class="large-input" placeholder="如：RS1219+" oninput="autoSaveCurrent()" />
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label for="f_location" class="block text-sm font-black text-amber-900 mb-0.5">位置 / 部門</label>
+          <input type="text" id="f_location" class="large-input" placeholder="如：客房部 / 010042-1館2F第42空間" oninput="autoSaveCurrent()" />
+        </div>
+        <div>
+          <label for="f_date" class="block text-sm font-black text-amber-900 mb-0.5">盤點日期 (MM/DD)</label>
+          <input type="text" id="f_date" class="large-input font-bold" readonly />
+        </div>
+      </div>
+
+      <div>
+        <label for="f_note" class="block text-sm font-black text-amber-900 mb-0.5">快速註解 (IP / 密碼 / 狀態)</label>
+        <input type="text" id="f_note" class="large-input" placeholder="自動帶入貼紙補充資訊或手動修改..." oninput="autoSaveCurrent()" />
+      </div>
+
+      <div class="grid grid-cols-2 gap-1.5 pt-0.5">
+        <button type="button" onclick="saveNewManual()" class="gold-btn py-1.5 rounded-lg text-xs sm:text-sm">
+          💾 確認儲存 / 新增
+        </button>
+        <button type="button" onclick="clearForm()" class="bg-stone-200 text-stone-800 font-bold py-1.5 rounded-lg text-xs sm:text-sm border border-stone-400">
+          🧹 清空準備下一筆
+        </button>
+      </div>
+    </section>
+
+    <!-- 分頁 2：條列式資產盤點清單 -->
+    <section id="tab-list" class="gold-card p-2.5 hidden space-y-2">
+      <div class="bg-amber-50 p-2 rounded-xl border border-amber-400 space-y-1.5">
+        <div class="relative">
+          <div class="flex gap-1.5">
+            <input type="text" id="quickSearchInput" class="large-input text-base py-1.5 pr-8"
+              placeholder="🔍 Google式一字快查 (打1字即時提示)..."
+              oninput="handleGoogleQuickSearch()"
+              onfocus="handleGoogleQuickSearch()" />
+            <button type="button" onclick="clearQuickSearch()" class="bg-amber-200 text-amber-950 font-bold px-2.5 py-1 rounded-lg text-xs shrink-0">
+              清除
+            </button>
+          </div>
+          <div id="googleSuggestBox" class="google-suggest-box hidden"></div>
+        </div>
+
+        <div class="flex gap-1.5 items-center">
+          <select id="serialDropdown" class="large-input text-base py-1.5 font-bold flex-1" onchange="loadSelectedSerialNote()">
+            <option value="">-- 下拉選擇序號加註解 --</option>
+          </select>
+        </div>
+        <div class="flex gap-1.5">
+          <input type="text" id="dropdownNoteInput" class="large-input text-base py-1.5 flex-1" placeholder="輸入該序號的新註解..." />
+          <button type="button" onclick="saveDropdownNote()" class="gold-btn px-2.5 py-1 rounded-lg text-xs sm:text-sm shrink-0">
+            儲存註解
+          </button>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl border border-amber-400 overflow-hidden">
+        <div class="bg-amber-200 px-2.5 py-1 text-xs font-black text-amber-950 flex items-center justify-between border-b border-amber-400">
+          <span>✔ 勾選 ｜ 序號 / 品名代號 / 公司位置</span>
+          <span>日期 / 來源紀錄</span>
+        </div>
+        <ul id="inventoryListContainer" class="scroll-panel divide-y divide-amber-200 m-0 p-0 list-none"></ul>
+      </div>
+    </section>
+
+    <!-- 分頁 3：雲端資產清單核對 -->
+    <section id="tab-asset" class="gold-card p-2.5 hidden space-y-2">
+      <div class="bg-amber-50 p-2 rounded-xl border border-amber-400 space-y-1.5">
+        <div class="flex items-center justify-between gap-1.5 flex-wrap">
+          <h2 class="text-sm sm:text-base font-black text-amber-950">📋 雲端資產清單核對（已盤/未盤＋備註意見＋匯出Excel）</h2>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <button type="button" onclick="pullFromGoogleSheet(false, { preserveLocalDirty: true })" class="gold-btn py-1 px-2 rounded-lg text-[11px] sm:text-xs shrink-0">
+              ☁️ 重新抓雲端
+            </button>
+            <button type="button" onclick="exportCloudAssetAuditExcel()" class="bg-emerald-700 text-white font-bold py-1 px-2 rounded-lg text-[11px] sm:text-xs border border-emerald-900 shrink-0">
+              📤 匯出資產表 Excel
+            </button>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between gap-1.5 flex-wrap pt-0.5">
+          <span id="cloudAssetAuditSummary" class="text-xs font-black bg-amber-200 text-amber-950 px-2 py-1 rounded">
+            已盤 0 / 0 筆（以雲端主檔為準）
+          </span>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <select id="cloudAssetFilterStatus" onchange="renderCloudAssetAuditTable()" class="text-xs font-bold bg-white border border-amber-500 rounded px-2 py-1 text-amber-950">
+              <option value="all">全部資產</option>
+              <option value="checked">只看已盤點 (✔)</option>
+              <option value="unchecked">只看未盤點</option>
+            </select>
+            <input type="text" id="cloudAssetSearchInput" placeholder="搜尋編號/名稱/位置/備註..."
+              oninput="renderCloudAssetAuditTable()"
+              class="text-xs font-bold bg-white border border-amber-500 rounded px-2 py-1 text-amber-950 w-40 sm:w-48" />
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl border border-amber-400 overflow-hidden">
+        <div class="asset-table-panel">
+          <table id="cloudAssetAuditTable" class="w-full border-collapse text-left">
+            <tbody>
+              <tr>
+                <td class="p-6 text-center text-amber-800 font-bold text-sm">☁️ 正在載入雲端資產清單，或請點上方「☁️ 重新抓雲端」</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 分頁 4：Excel / JSON 整體匯出與剪貼簿紀錄 -->
+    <section id="tab-export" class="gold-card p-3 hidden space-y-2.5">
+      <div class="bg-amber-50 p-2.5 rounded-xl border border-amber-400 space-y-2">
+        <h2 class="text-base font-black text-amber-950">📊 整體盤點資料匯出 / 匯入 JSON</h2>
+        <p class="text-xs font-bold text-amber-800">包含已盤點打勾狀態、日期(MM/DD)、公司別、品名、代號、位置、序號、註解與剪貼簿貼字紀錄。</p>
+        <div class="grid grid-cols-3 gap-1.5">
+          <button type="button" onclick="exportToExcel()" class="gold-btn py-1.5 rounded-lg text-xs flex items-center justify-center gap-1">
+            📗 匯出 Excel
+          </button>
+          <button type="button" onclick="exportToJson()" class="bg-amber-700 text-white font-bold py-1.5 rounded-lg text-xs border border-amber-900 flex items-center justify-center gap-1">
+            📘 匯出 JSON
+          </button>
+          <label class="bg-emerald-600 text-white font-bold py-1.5 rounded-lg text-xs border border-emerald-800 text-center cursor-pointer flex items-center justify-center gap-1">
+            <span>📥 匯入 JSON</span>
+            <input type="file" accept=".json" multiple class="hidden" onchange="importJsonFile(event)" />
+          </label>
+        </div>
+      </div>
+
+      <div class="bg-amber-50 p-2.5 rounded-xl border border-amber-400 space-y-2">
+        <h2 class="text-base font-black text-amber-950">🗂️ 剪貼簿貼字歷史紀錄（留記錄用）</h2>
+        <div id="clipboardLogsContainer" class="max-h-48 overflow-y-auto space-y-1.5 text-xs">
+          <div class="text-amber-800 font-bold">尚無剪貼簿紀錄</div>
+        </div>
+        <div class="pt-1.5 border-t border-amber-300 flex items-center justify-between">
+          <span class="text-xs font-bold text-red-700">清除本機所有資料（連按兩下）：</span>
+          <button type="button" id="clearAllBtn" onclick="confirmClearAll()" class="bg-red-600 text-white font-bold px-3 py-1 rounded-lg text-xs">
+            🗑️ 清空本機紀錄
+          </button>
+        </div>
+      </div>
+
+      <div class="text-xs font-bold text-amber-900 bg-white p-2 rounded-xl border border-amber-300 space-y-0.5">
+        <div>💾 本機資料與剪貼簿紀錄：<span id="storageSizeText">計算中...</span></div>
+        <div>📐 系統程式規模：<span id="codeStatsText">計算中...</span></div>
+      </div>
+    </section>
+
+    <!-- 分頁 5：Google Sheets 雲端即時雙向同步 -->
+    <section id="tab-cloud" class="gold-card p-2.5 hidden space-y-2">
+      <div class="bg-amber-50 p-2 rounded-xl border border-amber-400 space-y-1.5">
+        <div class="flex items-center justify-between gap-1 flex-wrap">
+          <h2 class="text-sm sm:text-base font-black text-amber-950">☁️ Google 試算表唯一主檔（先抓雲端再更新）</h2>
+          <span id="syncModePill" class="text-xs font-black bg-emerald-700 text-white px-2 py-0.5 rounded">模式：雲端唯一主檔</span>
+          <a href="https://docs.google.com/spreadsheets/d/1solm5sUwULxfA43pX5Lon8sJd3YkvawLMkiBf7iT9R8/edit?gid=1797760967#gid=1797760967" target="_blank" rel="noopener"
+            class="bg-emerald-700 text-white text-xs font-bold px-2 py-1 rounded-lg shrink-0">
+            🔗 開啟試算表
+          </a>
+        </div>
+        <div class="bg-emerald-50 border border-emerald-400 rounded-lg px-2 py-1 text-xs font-bold text-emerald-950">
+          🔄 跨電腦一致流程：開頁 / 換電腦時<strong>自動先抓雲端最新狀態</strong>，每次貼字或勾選更新前也會<strong>自動先抓雲端合併再寫回</strong>，絕不覆蓋別台電腦進度。
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+          <div>
+            <label class="block text-xs font-black text-amber-900 mb-0.5">目標試算表 ID 與工作表 GID (預設已綁定資產清單)</label>
+            <div class="flex gap-1">
+              <input type="text" id="gsheetIdInput" value="1solm5sUwULxfA43pX5Lon8sJd3YkvawLMkiBf7iT9R8"
+                class="large-input text-xs py-1 px-2 font-mono flex-1" oninput="saveCloudConfig()" />
+              <input type="text" id="gsheetGidInput" value="1797760967"
+                class="large-input text-xs py-1 px-2 font-mono w-28" oninput="saveCloudConfig()" />
+            </div>
+          </div>
+          <div>
+            <label for="gasWebAppUrlInput" class="block text-xs font-black text-amber-900 mb-0.5">Apps Script Web App 寫回網址（修改 GAS 須建新版本部署）</label>
+            <input type="text" id="gasWebAppUrlInput" placeholder="https://script.google.com/macros/s/.../exec"
+              class="large-input text-xs py-1 px-2 font-mono" oninput="saveCloudConfig()" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-1.5 pt-0.5">
+          <button type="button" onclick="pullFromGoogleSheet(false)" class="gold-btn py-1 px-1 rounded-lg text-[11px] sm:text-xs flex items-center justify-center gap-1">
+            ⬇️ 雲端拉取更新
+          </button>
+          <button type="button" onclick="pushToGoogleSheet(false)" id="pushCloudBtn" class="bg-emerald-700 text-white font-bold py-1 px-1 rounded-lg text-[11px] sm:text-xs border border-emerald-900 flex items-center justify-center gap-1">
+            ⬆️ 立即寫回雲端
+          </button>
+          <button type="button" onclick="toggleAutoCloudSync()" id="autoCloudSyncBtn" class="bg-amber-200 text-amber-950 font-bold py-1 px-1 rounded-lg text-[11px] sm:text-xs border border-amber-500 flex items-center justify-center gap-1">
+            🔄 自動同步：開
+          </button>
+        </div>
+
+        <div class="flex items-center justify-between gap-1.5 flex-wrap text-xs font-bold text-amber-950 pt-0.5">
+          <span id="cloudSyncStatusBadge" class="bg-white border border-amber-400 px-2 py-0.5 rounded">
+            尚未連線拉取（點「雲端拉取更新」取得最新雲端資料）
+          </span>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="resetSyncCheckpoint()" class="underline text-stone-700 font-bold">
+              重置續傳點
+            </button>
+            <button type="button" onclick="toggleGasCodeHelper()" class="underline text-amber-900 font-black">
+              📜 查看試算表寫回腳本 (GAS)
+            </button>
+          </div>
+        </div>
+        <div id="cloudWriteDetailBox" class="bg-white/90 border border-amber-300 rounded-lg px-2 py-1 text-xs font-bold text-amber-950 space-y-0.5">
+          <div id="cloudWriteTimingLine" class="flex items-center justify-between gap-2 text-amber-900">
+            <span id="cloudWriteProgressSummary">寫回明細：待命（每批20筆・支援斷點續傳）</span>
+            <span id="cloudWriteEtaText" class="shrink-0 text-amber-800">預估：--</span>
+          </div>
+          <div id="cloudWriteDetailList" class="max-h-24 overflow-y-auto text-xs text-stone-700 space-y-0.5"></div>
+        </div>
+
+        <div id="gasCodeHelperBox" class="hidden bg-white border border-amber-500 rounded-xl p-2 space-y-1">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-black text-amber-950">貼上 GAS 後務必「管理部署 → 編輯 → 建立新版本 → 部署」（存取權：任何人）：</span>
+            <button type="button" onclick="copyGasScriptCode()" class="bg-amber-600 text-white text-xs font-bold px-2 py-0.5 rounded">
+              📋 複製程式碼
+            </button>
+          </div>
+          <textarea id="gasScriptSample" readonly rows="6" class="w-full text-xs font-mono bg-amber-50 border border-amber-300 rounded p-1.5 text-stone-800">function doGet(e) {
+  var p = (e && e.parameter) ? e.parameter : {};
+  var ss = SpreadsheetApp.openById(p.sheetId || '1solm5sUwULxfA43pX5Lon8sJd3YkvawLMkiBf7iT9R8');
+  var gid = p.gid ? String(p.gid) : '1797760967';
+  var sheet = ss.getSheets().filter(function(s) { return String(s.getSheetId()) === gid; })[0]
+    || ss.getSheetByName('資產清單')
+    || ss.getSheets()[0];
+  var values = sheet.getDataRange().getDisplayValues();
+  var out = JSON.stringify({ ok: true, rows: values });
+  return ContentService.createTextOutput(p.callback ? p.callback + '(' + out + ');' : out)
+    .setMimeType(p.callback ? ContentService.MimeType.JAVASCRIPT : ContentService.MimeType.JSON);
+}
+function doPost(e) {
+  var raw = (e && e.postData && e.postData.contents) ? e.postData.contents : '{}';
+  var payload = JSON.parse(raw);
+  var ss = SpreadsheetApp.openById(payload.sheetId || '1solm5sUwULxfA43pX5Lon8sJd3YkvawLMkiBf7iT9R8');
+  var gid = payload.gid ? String(payload.gid) : '1797760967';
+  var sheet = ss.getSheets().filter(function(s) { return String(s.getSheetId()) === gid; })[0]
+    || ss.getSheetByName('資產清單')
+    || ss.getSheets()[0];
+  var items = payload.items || [];
+  var range = sheet.getDataRange();
+  var data = range.getValues();
+  var headers = data[0].map(function(h) { return String(h || '').trim(); });
+  var colAsset = headers.indexOf('資產編號');
+  var colSerial = headers.indexOf('設備編號');
+  var colCheck = headers.indexOf('實盤Y') !== -1 ? headers.indexOf('實盤Y') : headers.indexOf('盤點Y');
+  var colDate = headers.indexOf('實盤日') !== -1 ? headers.indexOf('實盤日') : headers.indexOf('盤點日');
+  var colNote = headers.indexOf('實盤備註') !== -1 ? headers.indexOf('實盤備註') : headers.indexOf('備註');
+  var matched = 0, updated = 0, mutated = false;
+  for (var i = 0; i < items.length; i++) {
+    var it = items[i] || {};
+    var keys = [it.serial, it.code].map(function(k) { return String(k || '').trim().toLowerCase(); }).filter(Boolean);
+    for (var r = 1; r < data.length; r++) {
+      var aVal = colAsset !== -1 ? String(data[r][colAsset] || '').trim().toLowerCase() : '';
+      var sVal = colSerial !== -1 ? String(data[r][colSerial] || '').trim().toLowerCase() : '';
+      if (keys.some(function(k) { return (aVal && aVal === k) || (sVal && sVal === k); })) {
+        matched++;
+        if (colCheck !== -1) { var nc = it.checked ? 'Y' : ''; if (String(data[r][colCheck] || '') !== nc) { data[r][colCheck] = nc; mutated = true; updated++; } }
+        if (colDate !== -1 && it.checked && it.date) { var nd = String(it.date).trim(); if (String(data[r][colDate] || '') !== nd) { data[r][colDate] = nd; mutated = true; } }
+        if (colNote !== -1 && it.note) { var nn = String(it.note).trim(); if (String(data[r][colNote] || '') !== nn) { data[r][colNote] = nn; mutated = true; } }
+      }
+    }
+  }
+  if (mutated) range.setValues(data);
+  return ContentService.createTextOutput(JSON.stringify({ ok: true, matched: matched, updated: updated })).setMimeType(ContentService.MimeType.JSON);
+}</textarea>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl border border-amber-400 overflow-hidden">
+        <div class="bg-amber-200 px-2.5 py-1 text-xs font-black text-amber-950 flex items-center justify-between gap-2 border-b border-amber-400">
+          <span>☁️ 雲端「資產清單」即時資料（支援勾選同步寫回）</span>
+          <input type="text" id="cloudSearchInput" placeholder="篩選雲端編號/名稱/位置..."
+            class="bg-white border border-amber-500 rounded px-2 py-0.5 text-xs font-bold text-amber-950 w-40 sm:w-56"
+            oninput="renderCloudSheetList()" />
+        </div>
+        <div id="cloudSheetListContainer" class="scroll-panel divide-y divide-amber-200 p-1.5 space-y-1">
+          <div class="text-center py-8 text-amber-800 font-bold text-sm">
+            ☁️ 正在準備連線 Google 試算表，或點擊上方「⬇️ 雲端拉取更新」載入最新清單
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    const STORAGE_KEY = 'gold_asset_inventory_v11';
+    const CLIPBOARD_LOGS_KEY = 'gold_asset_clipboard_logs_v11';
+    const UPLOAD_BAR_STORAGE_KEY = 'gold_asset_upload_bar_v11';
+    const SYNC_CHECKPOINT_KEY = 'gold_asset_sync_checkpoint_v11';
+    const CLOUD_CONFIG_KEY = 'gold_asset_cloud_cfg_v11';
+
+    let inventoryData = [];
+    let clipboardLogs = [];
+    let currentEditingId = null;
+    let clearConfirmTimer = null;
+    let clearConfirmStep = 0;
+    let isPushingCloud = false;
+    let cloudRowsCache = [];
+    let lastCloudPullAt = 0;
+    let autoPushTimer = null;
+    let lastAvgMsPerItem = 45;
+    let writeTimerInterval = null;
+
+    let cloudConfig = {
+      sheetId: '1solm5sUwULxfA43pX5Lon8sJd3YkvawLMkiBf7iT9R8',
+      gid: '1797760967',
+      gasUrl: 'https://script.google.com/macros/s/AKfycbzaUMS5_SWP8bQOKWXQSi-uF0tJ7hz1fyLFTUHIh89IDdSpYPtjDZOMbb0TfWGoL6_pjA/exec',
+      autoSync: true
+    };
+
+    // ==========================================
+    // 剪貼簿貼紙解析模組（專攻你給的白色貼紙格式）
+    // ==========================================
+    const StickerClipboardModule = (() => {
+      const COMPANIES = ['麗冠', '浮雲', '時代', '萬甲', '麗冠實業股份有限公司', '品冠', '台具', '廣成', '原時代'];
+      const PRODUCT_KEYWORDS = ['電話總機網路', '單模光電轉換器', '交換機', '伺服器', '光電轉換器', '轉換器', '路由器', '總機', '螢幕', '印表機'];
+
+      function cleanLine(s) {
+        return String(s || '')
+          .replace(/[|_=~`^<>]+/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+      }
+
+      function normalizeSerial(raw) {
+        const s = cleanLine(raw).toUpperCase();
+        // 優先抓 03-C010100222 或 03 - 002477 這類完整序號
+        const m03 = s.match(/\b(03\s*[-—－\s]*[A-Z]?\d{5,12})\b/);
+        if (m03) return m03[1].replace(/\s*[-—－\s]+/g, '-');
+        const mC = s.match(/\b(C\d{5,12})\b/);
+        if (mC) return mC[1];
+        return '';
+      }
+
+      function isCompanyLine(line) {
+        return ['麗冠', '浮雲', '時代', '萬甲', '麗冠實業股份有限公司', '品冠', '台具', '廣成', '原時代'].some(c => line === c || line.startsWith(c + ' '));
+      }
+
+      function isLocationLine(line) {
+        return /Media/i.test(line) || /\d{5,6}-\d+館[^\s]*/.test(line) || /\d+館\d+F/.test(line);
+      }
+
+      function isProductLine(line) {
+        return PRODUCT_KEYWORDS.some(k => line.includes(k));
+      }
+
+      // 將多張貼紙區塊拆開
+      function splitBlocks(rawText) {
+        const lines = String(rawText || '')
+          .split(/\r?\n/)
+          .map(cleanLine)
+          .filter(Boolean);
+        if (!lines.length) return [];
+
+        const blocks = [];
+        let cur = [];
+        for (const line of lines) {
+          const isComp = isCompanyLine(line);
+          const curHasSerialOrLoc = cur.some(l => normalizeSerial(l) || isLocationLine(l) || isProductLine(l));
+          if (isComp && cur.length >= 2 && curHasSerialOrLoc) {
+            blocks.push(cur);
+            cur = [line];
+          } else {
+            cur.push(line);
+          }
+        }
+        if (cur.length) blocks.push(cur);
+        return blocks;
+      }
+
+      function parseSingleBlock(lines) {
+        let company = '';
+        let serial = '';
+        const nameParts = [];
+        const locationParts = [];
+        const noteParts = [];
+
+        for (const line of lines) {
+          const sn = normalizeSerial(line);
+          if (sn && !serial) {
+            serial = sn;
+            const remain = line.replace(new RegExp(sn.replace('-', '\\s*[-—－\\s]*'), 'i'), '').trim();
+            if (remain) noteParts.push(remain);
+            continue;
+          }
+          if (!company && isCompanyLine(line)) {
+            const matched = COMPANIES.find(c => line === c || line.startsWith(c + ' '));
+            company = matched === '麗冠實業股份有限公司' ? '麗冠' : matched;
+            const remain = line.replace(matched, '').trim();
+            if (remain) noteParts.push(remain);
+            continue;
+          }
+          if (isLocationLine(line)) {
+            locationParts.push(line);
+            continue;
+          }
+          if (isProductLine(line)) {
+            nameParts.push(line);
+            continue;
+          }
+          // 其他全部歸類到快速註解 (IP / 密碼 / 狀態)
+          noteParts.push(line);
+        }
+
+        const joined = lines.join(' ');
+        if (!serial) serial = normalizeSerial(joined);
+        let code = '';
+        const modelMatch = joined.match(/\b(RS\d+\+?|1920-\d+G|DIR-?\d+|VH\d+|M720T)\b/i);
+        if (modelMatch) code = modelMatch[1].toUpperCase();
+
+        const keySerial = serial || (code ? `${company || '貼紙'}-${code}` : `CLIP-${(nameParts[0] || '未命名').slice(0, 12)}`);
+
+        return {
+          company: company || '',
+          name: nameParts.join(' / '),
+          code,
+          location: locationParts.join(' / '),
+          serial: keySerial,
+          note: noteParts.join(' | '),
+          rawBlock: lines.join('\n')
+        };
+      }
+
+      function parseText(rawText) {
+        const blocks = splitBlocks(rawText);
+        return blocks.map(parseSingleBlock);
+      }
+
+      return { parseText, normalizeSerial };
+    })();
+
+    function getFormattedDate() {
+      const now = new Date();
+      return `${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')}`;
+    }
+
+    function formatUploadTimestamp(d = new Date()) {
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mi = String(d.getMinutes()).padStart(2, '0');
+      const ss = String(d.getSeconds()).padStart(2, '0');
+      return `${yyyy}/${mm}/${dd} ${hh}:${mi}:${ss}`;
+    }
+
+    function updateUploadTimeBar(labelText, modeLabel = '剪貼簿') {
+      const timeText = `${formatUploadTimestamp(new Date())}（${modeLabel}）`;
+      const timeEl = document.getElementById('lastUploadTimeText');
+      const badgeEl = document.getElementById('lastUploadFileBadge');
+      if (timeEl) timeEl.textContent = timeText;
+      if (badgeEl) badgeEl.textContent = labelText || '無紀錄';
+      try {
+        localStorage.setItem(UPLOAD_BAR_STORAGE_KEY, JSON.stringify({ timeText, labelText: labelText || '無紀錄' }));
+      } catch (e) {}
+    }
+
+    function restoreUploadTimeBar() {
+      try {
+        const raw = localStorage.getItem(UPLOAD_BAR_STORAGE_KEY);
+        if (!raw) return;
+        const p = JSON.parse(raw);
+        if (p.timeText) document.getElementById('lastUploadTimeText').textContent = p.timeText;
+        if (p.labelText) document.getElementById('lastUploadFileBadge').textContent = p.labelText;
+      } catch (e) {}
+    }
+
+    function setStatus(msg, type = 'info') {
+      const bar = document.getElementById('statusBar');
+      const text = document.getElementById('statusText');
+      text.textContent = msg;
+      bar.className = 'status-banner mx-2 mt-1.5 px-3 py-1.5 rounded-xl border-2 font-bold text-sm sm:text-base flex items-center justify-between ';
+      if (type === 'duplicate') bar.className += 'bg-red-100 border-red-600 text-red-900';
+      else if (type === 'success') bar.className += 'bg-emerald-100 border-emerald-600 text-emerald-950';
+      else if (type === 'warn') bar.className += 'bg-orange-100 border-orange-500 text-orange-950';
+      else bar.className += 'bg-amber-100 border-amber-400 text-amber-950';
+    }
+
+    function parseDateToTimestamp(dateStr, fallbackTs = 0) {
+      if (typeof dateStr === 'number' && dateStr > 0) return dateStr;
+      const s = String(dateStr || '').trim();
+      if (!s) return fallbackTs;
+      const m = s.match(/(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})(?:\s+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?/);
+      if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4] || 12), Number(m[5] || 0), Number(m[6] || 0)).getTime();
+      const md = s.match(/^(\d{1,2})[\/\-](\d{1,2})$/);
+      if (md) return new Date(new Date().getFullYear(), Number(md[1]) - 1, Number(md[2]), 12, 0, 0).getTime();
+      return fallbackTs;
+    }
+
+    function normalizeInventoryItem(rawItem, idx = 0) {
+      const today = getFormattedDate();
+      const serial = String(rawItem.serial || rawItem['序號'] || rawItem.code || `ITEM_${idx + 1}`).trim();
+      const checked = rawItem.checked !== undefined
+        ? Boolean(rawItem.checked)
+        : ['Y', 'TRUE', '✔'].includes(String(rawItem['實盤Y'] || rawItem['盤點Y'] || '').trim().toUpperCase());
+      const dateVal = rawItem.date || rawItem['盤點日期'] || rawItem['實盤日'] || (checked ? today : '');
+      return {
+        id: rawItem.id || `item_${Date.now()}_${idx}`,
+        checked,
+        date: checked ? (dateVal || today) : (dateVal || ''),
+        updatedAt: Number(rawItem.updatedAt) || parseDateToTimestamp(dateVal, Date.now() - 86400000),
+        company: rawItem.company || rawItem['公司別'] || '麗冠',
+        name: rawItem.name || rawItem['品名'] || `資產設備 (${serial})`,
+        code: rawItem.code || rawItem['代號'] || '',
+        location: rawItem.location || rawItem['位置'] || '',
+        serial,
+        note: rawItem.note || rawItem['註解'] || rawItem['實盤備註'] || '',
+        source: rawItem.source || '剪貼簿'
+      };
+    }
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      const today = getFormattedDate();
+      document.getElementById('todayStr').textContent = `日期 ${today}`;
+      document.getElementById('f_date').value = today;
+      restoreUploadTimeBar();
+
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) inventoryData = JSON.parse(raw).map((it, i) => normalizeInventoryItem(it, i));
+        const logsRaw = localStorage.getItem(CLIPBOARD_LOGS_KEY);
+        if (logsRaw) clipboardLogs = JSON.parse(logsRaw);
+      } catch (e) {
+        inventoryData = [];
+        clipboardLogs = [];
+      }
+
+      document.addEventListener('click', (e) => {
+        const box = document.getElementById('googleSuggestBox');
+        const input = document.getElementById('quickSearchInput');
+        if (box && !box.contains(e.target) && e.target !== input) box.classList.add('hidden');
+      });
+
+      loadCloudConfig();
+      updateUI();
+      renderClipboardLogs();
+      updateCodeStats();
+      pullFromGoogleSheet(false, { preserveLocalDirty: true }).catch(() => {});
+    });
+
+    function saveToLocal(skipCloudPush = false) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(inventoryData));
+        localStorage.setItem(CLIPBOARD_LOGS_KEY, JSON.stringify(clipboardLogs.slice(0, 100)));
+        updateUI();
+        renderClipboardLogs();
+        updateCodeStats();
+        if (!skipCloudPush) scheduleAutoCloudPush();
+      } catch (e) {
+        setStatus('❌ 本機儲存空間不足，請先匯出 Excel/JSON', 'duplicate');
+      }
+    }
+
+    function appendClipboardLog(rawText, parsedCount) {
+      clipboardLogs.unshift({
+        id: `clip_${Date.now()}`,
+        time: formatUploadTimestamp(new Date()),
+        count: parsedCount,
+        text: String(rawText || '').trim()
+      });
+      clipboardLogs = clipboardLogs.slice(0, 100);
+    }
+
+    function renderClipboardLogs() {
+      const countEl = document.getElementById('clipboardHistoryCount');
+      if (countEl) countEl.textContent = `歷史紀錄：${clipboardLogs.length} 筆`;
+      const container = document.getElementById('clipboardLogsContainer');
+      if (!container) return;
+      if (!clipboardLogs.length) {
+        container.innerHTML = '<div class="text-amber-800 font-bold">尚無剪貼簿紀錄</div>';
+        return;
+      }
+      container.innerHTML = clipboardLogs.map(log => `
+        <div class="bg-white border border-amber-300 rounded-lg p-2">
+          <div class="flex items-center justify-between font-black text-amber-950 mb-1">
+            <span>🕒 ${escapeHtml(log.time)}</span>
+            <span class="bg-amber-200 px-1.5 py-0.5 rounded">${log.count} 張貼紙</span>
+          </div>
+          <pre class="m-0 text-xs text-stone-700 whitespace-pre-wrap font-mono">${escapeHtml(log.text)}</pre>
+        </div>
+      `).join('');
+    }
+
+    // 剪貼簿放入（支援 Clipboard API，失敗時自動聚焦輸入框提示 Ctrl+V）
+    async function pasteFromClipboardAndApply() {
+      const ta = document.getElementById('clipboardTextInput');
+      if (navigator.clipboard && typeof navigator.clipboard.readText === 'function') {
+        try {
+          const text = await navigator.clipboard.readText();
+          if (text && text.trim()) {
+            ta.value = text.trim();
+            applyClipboardTextNow();
+            return;
+          }
+        } catch (_) {}
+      }
+      ta.focus();
+      setStatus('📋 瀏覽器限制直接讀剪貼簿，請直接按 Ctrl+V / 長按貼上到此框內，將自動上字！', 'warn');
+    }
+
+    function handleClipboardPasteEvent(e) {
+      const pasted = (e.clipboardData && e.clipboardData.getData('text/plain')) || '';
+      if (!pasted.trim()) return;
+      setTimeout(() => {
+        applyClipboardTextNow();
+      }, 20);
+    }
+
+    function applyClipboardTextNow() {
+      const ta = document.getElementById('clipboardTextInput');
+      const rawText = (ta.value || '').trim();
+      if (!rawText) {
+        setStatus('⚠️ 剪貼簿文字框為空，請先貼上貼紙內容', 'warn');
+        return;
+      }
+
+      const items = StickerClipboardModule.parseText(rawText);
+      if (!items.length) {
+        setStatus('⚠️ 無法從貼紙文字拆出有效欄位', 'warn');
+        return;
+      }
+
+      const today = getFormattedDate();
+      const nowTs = Date.now();
+      appendClipboardLog(rawText, items.length);
+      updateUploadTimeBar(`${items.length} 筆貼紙`, '剪貼簿放入');
+
+      let cloudMatchedCount = 0;
+      const mergedItems = items.map((it, idx) => {
+        const ts = nowTs + idx;
+        const sLow = String(it.serial || '').trim().toLowerCase();
+        // 依序號比對雲端主檔，若序號相同就抓雲端資料補上，不足才用剪貼簿內容
+        const cloudHit = cloudRowsCache.find(cr => {
+          const a = String(cr.assetId || '').trim().toLowerCase();
+          const e = String(cr.equipCode || '').trim().toLowerCase();
+          return sLow && (a === sLow || e === sLow);
+        });
+        if (cloudHit) cloudMatchedCount++;
+
+        const mergedCompany = (cloudHit && cloudHit.company) ? cloudHit.company : (it.company || '麗冠');
+        const mergedName = (cloudHit && (cloudHit.assetName || cloudHit.equipName)) ? (cloudHit.assetName || cloudHit.equipName) : (it.name || `資產設備 (${it.serial})`);
+        const mergedCode = (cloudHit && cloudHit.equipCode) ? cloudHit.equipCode : (it.code || '');
+        const mergedLocation = (cloudHit && cloudHit.location) ? cloudHit.location : (it.location || '');
+        const mergedNote = (cloudHit && cloudHit.note)
+          ? (it.note && !cloudHit.note.includes(it.note) ? `${cloudHit.note} | ${it.note}` : cloudHit.note)
+          : (it.note || '');
+        const sourceLabel = cloudHit ? '剪貼簿+雲端補齊' : '剪貼簿';
+
+        const existIdx = inventoryData.findIndex(x => x.serial.trim().toLowerCase() === sLow);
+        if (existIdx !== -1) {
+          const cur = inventoryData[existIdx];
+          cur.checked = true;
+          cur.date = today;
+          cur.updatedAt = ts;
+          cur.company = mergedCompany || cur.company;
+          cur.name = mergedName || cur.name;
+          cur.code = mergedCode || cur.code;
+          cur.location = mergedLocation || cur.location;
+          cur.note = mergedNote || cur.note;
+          cur.source = sourceLabel;
+          currentEditingId = cur.id;
+        } else {
+          const newId = `clip_item_${ts}`;
+          inventoryData.unshift({
+            id: newId,
+            checked: true,
+            date: today,
+            updatedAt: ts,
+            company: mergedCompany,
+            name: mergedName,
+            code: mergedCode,
+            location: mergedLocation,
+            serial: it.serial,
+            note: mergedNote,
+            source: sourceLabel
+          });
+          currentEditingId = newId;
+        }
+        mirrorStatusToCloudAndAsset(it.serial, mergedCode, true, today, mergedNote, ts);
+        return {
+          serial: it.serial,
+          company: mergedCompany,
+          name: mergedName,
+          code: mergedCode,
+          location: mergedLocation,
+          note: mergedNote,
+          fromCloud: Boolean(cloudHit)
+        };
+      });
+
+      const first = mergedItems[0];
+      document.getElementById('f_serial').value = first.serial;
+      document.getElementById('f_company').value = first.company;
+      document.getElementById('f_name').value = first.name;
+      document.getElementById('f_code').value = first.code;
+      document.getElementById('f_location').value = first.location;
+      document.getElementById('f_date').value = today;
+      document.getElementById('f_note').value = first.note;
+
+      document.getElementById('parsedBatchHint').textContent =
+        `已解析 ${items.length} 筆：${items.map(x => x.serial).join('、')}`;
+
+      saveToLocal();
+      setStatus(`✅ 已由剪貼簿上字並留紀錄（共 ${items.length} 筆，已同步排程雲端）`, 'success');
+    }
+
+    function mirrorStatusToCloudAndAsset(serial, code, checked, dateStr, note = null, ts = Date.now()) {
+      const sLow = String(serial || '').trim().toLowerCase();
+      const cLow = String(code || '').trim().toLowerCase();
+      cloudRowsCache.forEach(cr => {
+        const crA = String(cr.assetId || '').trim().toLowerCase();
+        const crE = String(cr.equipCode || '').trim().toLowerCase();
+        if ((sLow && (crA === sLow || crE === sLow)) || (cLow && (crA === cLow || crE === cLow))) {
+          cr.checked = Boolean(checked);
+          cr.date = checked ? (dateStr || getFormattedDate()) : '';
+          cr.updatedAt = ts;
+          if (note !== null && note !== undefined) cr.note = note;
+        }
+      });
+    }
+
+    function autoSaveCurrent() {
+      const serial = document.getElementById('f_serial').value.trim();
+      if (!serial) return;
+      const nowTs = Date.now();
+      const company = document.getElementById('f_company').value.trim() || '麗冠';
+      const name = document.getElementById('f_name').value.trim() || `資產設備 (${serial})`;
+      const code = document.getElementById('f_code').value.trim();
+      const location = document.getElementById('f_location').value.trim();
+      const dateStr = document.getElementById('f_date').value.trim() || getFormattedDate();
+      const note = document.getElementById('f_note').value.trim();
+
+      if (currentEditingId) {
+        const idx = inventoryData.findIndex(x => x.id === currentEditingId);
+        if (idx !== -1) {
+          inventoryData[idx] = { ...inventoryData[idx], checked: true, serial, company, name, code, location, date: dateStr, updatedAt: nowTs, note };
+          mirrorStatusToCloudAndAsset(serial, code, true, dateStr, note, nowTs);
+          saveToLocal();
+          return;
+        }
+      }
+      const newId = `item_${nowTs}`;
+      inventoryData.unshift({ id: newId, checked: true, date: dateStr, updatedAt: nowTs, company, name, code, location, serial, note, source: '手動' });
+      currentEditingId = newId;
+      mirrorStatusToCloudAndAsset(serial, code, true, dateStr, note, nowTs);
+      saveToLocal();
+    }
+
+    function saveNewManual() {
+      const serial = document.getElementById('f_serial').value.trim();
+      if (!serial) {
+        setStatus('⚠️ 請至少輸入「序號」再儲存！', 'warn');
+        return;
+      }
+      currentEditingId = null;
+      autoSaveCurrent();
+      setStatus(`✅ 已儲存紀錄：${serial}`, 'success');
+    }
+
+    function clearForm() {
+      currentEditingId = null;
+      document.getElementById('clipboardTextInput').value = '';
+      document.getElementById('parsedBatchHint').textContent = '尚未解析貼紙內容';
+      document.getElementById('f_serial').value = '';
+      document.getElementById('f_company').value = '';
+      document.getElementById('f_name').value = '';
+      document.getElementById('f_code').value = '';
+      document.getElementById('f_location').value = '';
+      document.getElementById('f_date').value = getFormattedDate();
+      document.getElementById('f_note').value = '';
+      setStatus('🧹 已清空，可貼入下一組貼紙文字', 'info');
+    }
+
+    function switchTab(tabName) {
+      ['scan', 'list', 'asset', 'cloud', 'export'].forEach(t => {
+        document.getElementById(`tab-${t}`)?.classList.add('hidden');
+        const btn = document.getElementById(`tabBtn-${t}`);
+        if (btn) { btn.classList.remove('tab-active'); btn.classList.add('tab-inactive'); }
+      });
+      document.getElementById(`tab-${tabName}`)?.classList.remove('hidden');
+      const activeBtn = document.getElementById(`tabBtn-${tabName}`);
+      if (activeBtn) { activeBtn.classList.remove('tab-inactive'); activeBtn.classList.add('tab-active'); }
+
+      if (tabName === 'list') { renderInventoryList(); populateSerialDropdown(); }
+      else if (tabName === 'asset') { renderCloudAssetAuditTable(); if (!cloudRowsCache.length) pullFromGoogleSheet(true, { preserveLocalDirty: true }); }
+      else if (tabName === 'cloud') { renderCloudSheetList(); pullFromGoogleSheet(true, { preserveLocalDirty: true }); }
+      else if (tabName === 'export') { renderClipboardLogs(); }
+      updateCodeStats();
+    }
+
+    function handleGoogleQuickSearch() {
+      const kw = (document.getElementById('quickSearchInput').value || '').trim();
+      const box = document.getElementById('googleSuggestBox');
+      renderInventoryList();
+      if (!kw) { box.classList.add('hidden'); return; }
+      const lowerKw = kw.toLowerCase();
+      const matches = inventoryData.filter(item =>
+        `${item.serial} ${item.name} ${item.code} ${item.company} ${item.location} ${item.note}`.toLowerCase().includes(lowerKw)
+      ).slice(0, 8);
+      if (!matches.length) {
+        box.innerHTML = `<div class="px-3 py-2 text-sm text-stone-500 font-bold">找不到包含「${escapeHtml(kw)}」的資產</div>`;
+        box.classList.remove('hidden');
+        return;
+      }
+      box.innerHTML = matches.map(item => `
+        <div onclick="pickGoogleSuggestion('${item.id}', '${escapeJsAttr(item.serial)}')"
+          class="px-3 py-2 border-b border-amber-100 hover:bg-amber-100 cursor-pointer flex items-center justify-between text-sm font-bold text-amber-950">
+          <span class="truncate">${escapeHtml(item.serial)} ｜ ${escapeHtml(item.name)}</span>
+          <span class="text-xs px-1.5 py-0.5 rounded ${item.checked ? 'bg-emerald-600 text-white' : 'bg-stone-200 text-stone-700'} shrink-0 ml-1">${item.checked ? '✔已盤' : '未盤'}</span>
+        </div>
+      `).join('');
+      box.classList.remove('hidden');
+    }
+
+    function pickGoogleSuggestion(id, serial) {
+      document.getElementById('quickSearchInput').value = serial;
+      document.getElementById('googleSuggestBox').classList.add('hidden');
+      renderInventoryList();
+      selectForNote(id);
+    }
+
+    function clearQuickSearch() {
+      document.getElementById('quickSearchInput').value = '';
+      document.getElementById('googleSuggestBox').classList.add('hidden');
+      renderInventoryList();
+    }
+
+    function updateUI() {
+      const checkedCount = inventoryData.filter(i => i.checked).length;
+      document.getElementById('countBadge').textContent = `已盤 ${checkedCount} / ${inventoryData.length} 筆`;
+      renderInventoryList();
+      populateSerialDropdown();
+    }
+
+    function renderInventoryList() {
+      const container = document.getElementById('inventoryListContainer');
+      const kw = (document.getElementById('quickSearchInput').value || '').trim().toLowerCase();
+      const filtered = inventoryData.filter(item => !kw || `${item.serial} ${item.name} ${item.code} ${item.company} ${item.location} ${item.note}`.toLowerCase().includes(kw));
+      if (!filtered.length) {
+        container.innerHTML = `<li class="text-center py-6 text-amber-800 font-bold text-base">📭 目前沒有符合的盤點項目</li>`;
+        return;
+      }
+      container.innerHTML = filtered.map((item, idx) => `
+        <li class="px-2 py-2 ${item.checked ? 'bg-amber-50/90' : 'bg-white'} flex items-center gap-2">
+          <input type="checkbox" ${item.checked ? 'checked' : ''} onchange="toggleCheck('${item.id}')" class="w-6 h-6 accent-amber-600 cursor-pointer shrink-0" />
+          <div class="flex-1 min-w-0 leading-snug" onclick="selectForNote('${item.id}')">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="text-xs font-black text-amber-700">${idx + 1}.</span>
+              <span class="font-black text-base text-amber-950">${escapeHtml(item.serial)}</span>
+              <span class="text-xs font-bold px-1.5 py-0.2 rounded ${item.checked ? 'bg-emerald-600 text-white' : 'bg-stone-200 text-stone-700'}">
+                ${item.checked ? '✔' + escapeHtml(item.date || getFormattedDate()) : '未盤'}
+              </span>
+            </div>
+            <div class="text-sm font-bold text-stone-800 truncate">
+              ${escapeHtml(item.name)}${item.code ? ' [' + escapeHtml(item.code) + ']' : ''} · ${escapeHtml(item.company)} · ${escapeHtml(item.location || '待填位置')}
+            </div>
+            ${item.note ? `<div class="text-xs font-bold text-amber-900 truncate">📝 ${escapeHtml(item.note)}</div>` : ''}
+          </div>
+          <div class="flex flex-col items-end gap-1 shrink-0">
+            <span class="text-[11px] font-bold text-stone-500">${escapeHtml(item.source || '剪貼簿')}</span>
+            <button type="button" onclick="selectForNote('${item.id}')" class="bg-amber-200 text-amber-950 font-bold px-2 py-0.5 rounded text-xs border border-amber-400">註解</button>
+          </div>
+        </li>
+      `).join('');
+    }
+
+    function toggleCheck(id) {
+      const item = inventoryData.find(x => x.id === id);
+      if (!item) return;
+      const nowTs = Date.now();
+      item.checked = !item.checked;
+      item.date = item.checked ? getFormattedDate() : '';
+      item.updatedAt = nowTs;
+      mirrorStatusToCloudAndAsset(item.serial, item.code, item.checked, item.date, item.note, nowTs);
+      saveToLocal();
+    }
+
+    function populateSerialDropdown() {
+      const select = document.getElementById('serialDropdown');
+      const cur = select.value;
+      select.innerHTML = `<option value="">-- 下拉選擇序號加註解 (${inventoryData.length}筆) --</option>` +
+        inventoryData.map(item => `<option value="${escapeHtml(item.id)}">${item.checked ? '✔ ' : '⬜ '}${escapeHtml(item.serial)} - ${escapeHtml(item.name)}</option>`).join('');
+      if (cur) select.value = cur;
+    }
+
+    function selectForNote(id) {
+      document.getElementById('serialDropdown').value = id;
+      loadSelectedSerialNote();
+    }
+
+    function loadSelectedSerialNote() {
+      const id = document.getElementById('serialDropdown').value;
+      const item = inventoryData.find(x => x.id === id);
+      document.getElementById('dropdownNoteInput').value = item ? (item.note || '') : '';
+    }
+
+    function saveDropdownNote() {
+      const id = document.getElementById('serialDropdown').value;
+      if (!id) return setStatus('⚠️ 請先選擇序號', 'warn');
+      const item = inventoryData.find(x => x.id === id);
+      if (!item) return;
+      const nowTs = Date.now();
+      item.note = document.getElementById('dropdownNoteInput').value.trim();
+      item.updatedAt = nowTs;
+      mirrorStatusToCloudAndAsset(item.serial, item.code, item.checked, item.date, item.note, nowTs);
+      saveToLocal();
+      setStatus(`✅ 已更新【${item.serial}】註解`, 'success');
+    }
+
+    function updateCloudAssetAuditCheck(rowNum) {
+      const target = cloudRowsCache.find(r => r.rowNum === rowNum);
+      if (!target) return;
+      const nowTs = Date.now();
+      target.checked = !target.checked;
+      target.date = target.checked ? getFormattedDate() : '';
+      target.updatedAt = nowTs;
+      const key = String(target.assetId || target.equipCode || '').trim();
+      if (key) {
+        const idx = inventoryData.findIndex(it => it.serial.trim().toLowerCase() === key.toLowerCase());
+        if (idx !== -1) { inventoryData[idx].checked = target.checked; inventoryData[idx].date = target.date; inventoryData[idx].updatedAt = nowTs; }
+        else inventoryData.unshift({ id: `cloud_${rowNum}_${nowTs}`, checked: target.checked, date: target.date, updatedAt: nowTs, company: target.company || '麗冠', name: target.assetName || target.equipName || key, code: target.equipCode || key, location: target.location || '', serial: key, note: target.note || '', source: '雲端' });
+        saveToLocal();
+      }
+      renderCloudAssetAuditTable();
+      renderCloudSheetList();
+    }
+
+    function updateCloudAssetAuditRemark(rowNum, remarkText) {
+      const target = cloudRowsCache.find(r => r.rowNum === rowNum);
+      if (!target) return;
+      const nowTs = Date.now();
+      target.note = String(remarkText || '').trim();
+      target.updatedAt = nowTs;
+      const key = String(target.assetId || target.equipCode || '').trim();
+      if (key) {
+        const idx = inventoryData.findIndex(it => it.serial.trim().toLowerCase() === key.toLowerCase());
+        if (idx !== -1) { inventoryData[idx].note = target.note; inventoryData[idx].updatedAt = nowTs; }
+        saveToLocal();
+      }
+      renderCloudSheetList();
+    }
+
+    function renderCloudAssetAuditTable() {
+      const tableEl = document.getElementById('cloudAssetAuditTable');
+      const summaryEl = document.getElementById('cloudAssetAuditSummary');
+      if (!tableEl) return;
+      const statusFilter = document.getElementById('cloudAssetFilterStatus')?.value || 'all';
+      const kw = (document.getElementById('cloudAssetSearchInput')?.value || '').trim().toLowerCase();
+      const totalCount = cloudRowsCache.length;
+      const checkedCount = cloudRowsCache.filter(r => r.checked).length;
+      if (summaryEl) summaryEl.textContent = `已盤 ${checkedCount} / ${totalCount} 筆（雲端主檔）`;
+      if (!totalCount) {
+        tableEl.innerHTML = '<tbody><tr><td class="p-6 text-center text-amber-800 font-bold text-sm">☁️ 尚無雲端資產清單，請點上方「☁️ 重新抓雲端」</td></tr></tbody>';
+        return;
+      }
+      const filtered = cloudRowsCache.filter(r => {
+        if (statusFilter === 'checked' && !r.checked) return false;
+        if (statusFilter === 'unchecked' && r.checked) return false;
+        if (!kw) return true;
+        return `${r.company} ${r.assetId} ${r.assetName} ${r.equipCode} ${r.equipName} ${r.location} ${r.note}`.toLowerCase().includes(kw);
+      });
+      const thead = `<thead class="bg-amber-200 text-amber-950 sticky top-0 z-10"><tr><th class="p-1.5 border border-amber-400 text-center w-12">打勾</th><th class="p-1.5 border border-amber-400 text-left">公司別</th><th class="p-1.5 border border-amber-400 text-left">設備編號</th><th class="p-1.5 border border-amber-400 text-left">資產編號</th><th class="p-1.5 border border-amber-400 text-left">資產名稱</th><th class="p-1.5 border border-amber-400 text-left">位置</th><th class="p-1.5 border border-amber-400 text-center">實盤Y</th><th class="p-1.5 border border-amber-400 text-center">實盤日</th><th class="p-1.5 border border-amber-400 text-left">實盤備註</th></tr></thead>`;
+      const tbody = '<tbody>' + filtered.slice(0, 250).map(r => `
+        <tr class="${r.checked ? 'bg-emerald-50' : 'bg-white'} hover:bg-amber-50">
+          <td class="p-1.5 border border-amber-200 text-center"><input type="checkbox" ${r.checked ? 'checked' : ''} onchange="updateCloudAssetAuditCheck(${r.rowNum})" class="w-5 h-5 accent-emerald-600 cursor-pointer" /></td>
+          <td class="p-1.5 border border-amber-200 text-xs font-bold">${escapeHtml(r.company || '麗冠')}</td>
+          <td class="p-1.5 border border-amber-200 text-xs font-bold">${escapeHtml(r.equipCode || '-')}</td>
+          <td class="p-1.5 border border-amber-200 text-xs font-black text-amber-950">${escapeHtml(r.assetId || '-')}</td>
+          <td class="p-1.5 border border-amber-200 text-xs font-bold">${escapeHtml(r.assetName || r.equipName || '-')}</td>
+          <td class="p-1.5 border border-amber-200 text-xs font-bold">${escapeHtml(r.location || '-')}</td>
+          <td class="p-1.5 border border-amber-200 text-center text-xs font-black">${r.checked ? 'Y' : ''}</td>
+          <td class="p-1.5 border border-amber-200 text-center text-xs font-black">${r.checked ? escapeHtml(r.date || getFormattedDate()) : ''}</td>
+          <td class="p-1 border border-amber-200"><input type="text" maxlength="20" value="${escapeHtml(r.note || '')}" onchange="updateCloudAssetAuditRemark(${r.rowNum}, this.value)" class="w-full px-1.5 py-1 text-xs font-bold border border-amber-300 rounded bg-amber-50/70" /></td>
+        </tr>`).join('') + '</tbody>';
+      tableEl.innerHTML = thead + tbody;
+    }
+
+    function exportCloudAssetAuditExcel() {
+      if (!cloudRowsCache.length) return setStatus('⚠️ 尚無雲端資產清單可匯出', 'warn');
+      const rows = cloudRowsCache.map((r, i) => ({
+        '項次': i + 1, '已盤點': r.checked ? 'Y' : '', '盤點日期': r.checked ? (r.date || getFormattedDate()) : '',
+        '公司別': r.company || '麗冠', '資產編號': r.assetId || '', '資產名稱': r.assetName || r.equipName || '',
+        '設備編號': r.equipCode || '', '位置': r.location || '', '備註意見': r.note || ''
+      }));
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), '雲端資產盤點清單');
+      XLSX.writeFile(wb, `雲端資產盤點清單_${getFormattedDate().replace('/', '')}.xlsx`);
+    }
+
+    function exportToExcel() {
+      if (!inventoryData.length) return setStatus('⚠️ 目前沒有資料可匯出', 'warn');
+      const rows = inventoryData.map(item => ({
+        '盤點狀態': item.checked ? '✔ 已盤' : '未盤點', '盤點日期': item.date, '公司別': item.company,
+        '品名': item.name, '代號': item.code, '位置': item.location, '序號': item.serial, '註解': item.note, '來源': item.source || '剪貼簿'
+      }));
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), '資產盤點清冊');
+      XLSX.writeFile(wb, `資產盤點_${getFormattedDate().replace('/', '')}.xlsx`);
+    }
+
+    function exportToJson() {
+      if (!inventoryData.length) return setStatus('⚠️ 目前沒有資料可匯出', 'warn');
+      const blob = new Blob([JSON.stringify({ inventoryData, clipboardLogs }, null, 2)], { type: 'application/json;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `資產盤點_${getFormattedDate().replace('/', '')}.json`;
+      a.click();
+    }
+
+    async function importJsonFile(event) {
+      const files = Array.from((event.target && event.target.files) || []);
+      if (!files.length) return;
+      event.target.value = '';
+      let added = 0, updated = 0;
+      for (const file of files) {
+        try {
+          const parsed = JSON.parse(await file.text());
+          const list = Array.isArray(parsed) ? parsed : (parsed.inventoryData || parsed.items || []);
+          if (Array.isArray(parsed.clipboardLogs)) clipboardLogs = [...parsed.clipboardLogs, ...clipboardLogs].slice(0, 100);
+          list.forEach((raw, idx) => {
+            const norm = normalizeInventoryItem(raw, idx);
+            const ex = inventoryData.findIndex(x => x.serial.toLowerCase() === norm.serial.toLowerCase());
+            if (ex !== -1) { inventoryData[ex] = { ...inventoryData[ex], ...norm, id: inventoryData[ex].id }; updated++; }
+            else { inventoryData.unshift(norm); added++; }
+          });
+        } catch (_) {}
+      }
+      updateUploadTimeBar(files[0].name, '匯入 JSON');
+      saveToLocal();
+      setStatus(`📥 已匯入 JSON（新增 ${added}、更新 ${updated}）`, 'success');
+    }
+
+    function confirmClearAll() {
+      const btn = document.getElementById('clearAllBtn');
+      if (clearConfirmStep === 0) {
+        clearConfirmStep = 1; btn.textContent = '⚠️ 再按一次確定清空';
+        clearTimeout(clearConfirmTimer);
+        clearConfirmTimer = setTimeout(() => { clearConfirmStep = 0; btn.textContent = '🗑️ 清空本機紀錄'; }, 4000);
+      } else {
+        inventoryData = []; clipboardLogs = []; cloudRowsCache = [];
+        localStorage.removeItem(SYNC_CHECKPOINT_KEY);
+        saveToLocal(true); renderCloudSheetList();
+        clearConfirmStep = 0; btn.textContent = '🗑️ 清空本機紀錄';
+        setStatus('🗑️ 已清空本機快取', 'info');
+      }
+    }
+
+    function escapeHtml(s) {
+      return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+    function escapeJsAttr(s) {
+      return String(s || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    }
+    function updateCodeStats() {
+      const html = document.documentElement.outerHTML;
+      const lines = html.split('\n').length;
+      const kb = (new Blob([html]).size / 1024).toFixed(1);
+      document.getElementById('lineCountBadge').textContent = `${lines}行 / ${kb}KB`;
+      const st = document.getElementById('codeStatsText');
+      if (st) st.textContent = `共 ${lines} 行 (${kb} KB)`;
+      const sz = document.getElementById('storageSizeText');
+      if (sz) sz.textContent = `文字 ${(new Blob([localStorage.getItem(STORAGE_KEY) || '']).size / 1024).toFixed(2)} KB (共 ${inventoryData.length} 筆 / 剪貼簿 ${clipboardLogs.length} 筆)`;
+    }
+    function downloadSelfHtml() {
+      const blob = new Blob(['<!DOCTYPE html>\n' + document.documentElement.outerHTML], { type: 'text/html;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `金輝快速資產盤點_剪貼簿版_${getFormattedDate().replace('/', '')}.html`;
+      a.click();
+    }
+
+    // ==========================================
+    // 雲端同步（保留原有先抓再更與分批續傳機制）
+    // ==========================================
+    function buildItemSyncSignature(it) {
+      return [it.serial, it.code, it.checked ? '1' : '0', it.date || '', it.note || ''].join('|');
+    }
+    function loadSyncCheckpoint() {
+      try { return JSON.parse(localStorage.getItem(SYNC_CHECKPOINT_KEY) || '{}'); } catch (_) { return {}; }
+    }
+    function saveSyncCheckpoint(cp) {
+      try { localStorage.setItem(SYNC_CHECKPOINT_KEY, JSON.stringify(cp)); } catch (_) {}
+    }
+    function resetSyncCheckpoint() {
+      localStorage.removeItem(SYNC_CHECKPOINT_KEY);
+      renderCloudWriteDetails('寫回明細：已重置續傳點', '預估：--', ['已清除本機同步續傳紀錄']);
+    }
+    function loadCloudConfig() {
+      try { const raw = localStorage.getItem(CLOUD_CONFIG_KEY); if (raw) cloudConfig = { ...cloudConfig, ...JSON.parse(raw) }; } catch (_) {}
+      document.getElementById('gsheetIdInput').value = cloudConfig.sheetId;
+      document.getElementById('gsheetGidInput').value = cloudConfig.gid;
+      document.getElementById('gasWebAppUrlInput').value = cloudConfig.gasUrl;
+      document.getElementById('autoCloudSyncBtn').textContent = cloudConfig.autoSync ? '🔄 自動同步：開' : '⏸️ 自動同步：關';
+    }
+    function saveCloudConfig() {
+      cloudConfig.sheetId = document.getElementById('gsheetIdInput').value.trim() || cloudConfig.sheetId;
+      cloudConfig.gid = document.getElementById('gsheetGidInput').value.trim() || cloudConfig.gid;
+      cloudConfig.gasUrl = document.getElementById('gasWebAppUrlInput').value.trim();
+      try { localStorage.setItem(CLOUD_CONFIG_KEY, JSON.stringify(cloudConfig)); } catch (_) {}
+    }
+    function toggleAutoCloudSync() {
+      cloudConfig.autoSync = !cloudConfig.autoSync;
+      saveCloudConfig();
+      document.getElementById('autoCloudSyncBtn').textContent = cloudConfig.autoSync ? '🔄 自動同步：開' : '⏸️ 自動同步：關';
+    }
+    function toggleGasCodeHelper() { document.getElementById('gasCodeHelperBox').classList.toggle('hidden'); }
+    function copyGasScriptCode() {
+      const ta = document.getElementById('gasScriptSample');
+      ta.select();
+      navigator.clipboard?.writeText(ta.value).catch(() => document.execCommand('copy'));
+      setStatus('📋 已複製 Apps Script 程式碼', 'success');
+    }
+    function loadSheetViaGvizJsonp(sheetId, gid) {
+      return new Promise((resolve, reject) => {
+        const cb = '__gsheet_cb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+        const s = document.createElement('script');
+        const t = setTimeout(() => { cleanup(); reject(new Error('逾時')); }, 15000);
+        function cleanup() { clearTimeout(t); delete window[cb]; s.remove(); }
+        window[cb] = (resp) => {
+          cleanup();
+          if (!resp || !resp.table) return reject(new Error('無效表單'));
+          const cols = (resp.table.cols || []).map((c, i) => String((c && (c.label || c.id)) || `欄${i + 1}`).trim());
+          const rows = (resp.table.rows || []).map(r => cols.map((_, ci) => {
+            const cell = r.c && r.c[ci];
+            return cell ? String(cell.f ?? cell.v ?? '') : '';
+          }));
+          resolve([cols, ...rows]);
+        };
+        s.onerror = () => { cleanup(); reject(new Error('載入失敗')); };
+        s.src = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(sheetId)}/gviz/tq?gid=${encodeURIComponent(gid)}&headers=1&tqx=${encodeURIComponent('out:json;responseHandler:' + cb)}&_t=${Date.now()}`;
+        document.body.appendChild(s);
+      });
+    }
+    async function pullFromGoogleSheet(silent = false, options = {}) {
+      const preserveLocalDirty = options.preserveLocalDirty ?? true;
+      const badge = document.getElementById('cloudSyncStatusBadge');
+      if (badge) badge.textContent = '⏳ 正在從雲端主檔拉取最新資料...';
+      try {
+        const aoa = await loadSheetViaGvizJsonp(cloudConfig.sheetId, cloudConfig.gid);
+        const headers = aoa[0].map(h => String(h || '').trim());
+        const idxCompany = headers.indexOf('公司別'), idxEquipCode = headers.indexOf('設備編號'), idxEquipName = headers.indexOf('設備名稱');
+        const idxAssetId = headers.indexOf('資產編號'), idxAssetName = headers.indexOf('資產名稱'), idxLoc = headers.indexOf('位置');
+        const idxCheck1 = headers.indexOf('盤點Y'), idxDate1 = headers.indexOf('盤點日'), idxCheck2 = headers.indexOf('實盤Y'), idxDate2 = headers.indexOf('實盤日');
+        const idxNote = headers.indexOf('實盤備註') !== -1 ? headers.indexOf('實盤備註') : headers.indexOf('備註');
+        const checkpoint = loadSyncCheckpoint();
+        const today = getFormattedDate();
+        const parsed = [];
+        for (let r = 1; r < aoa.length; r++) {
+          const line = aoa[r];
+          if (!line || line.every(c => !String(c || '').trim())) continue;
+          const company = idxCompany !== -1 ? String(line[idxCompany] || '').trim() : '';
+          const equipCode = idxEquipCode !== -1 ? String(line[idxEquipCode] || '').trim() : '';
+          const equipName = idxEquipName !== -1 ? String(line[idxEquipName] || '').trim() : '';
+          const assetId = idxAssetId !== -1 ? String(line[idxAssetId] || '').trim() : '';
+          const assetName = idxAssetName !== -1 ? String(line[idxAssetName] || '').trim() : '';
+          const location = idxLoc !== -1 ? String(line[idxLoc] || '').trim() : '';
+          const c1 = idxCheck1 !== -1 ? String(line[idxCheck1] || '').trim().toUpperCase() : '';
+          const c2 = idxCheck2 !== -1 ? String(line[idxCheck2] || '').trim().toUpperCase() : '';
+          const cloudChecked = ['Y', 'TRUE', '✔'].includes(c1) || ['Y', 'TRUE', '✔'].includes(c2);
+          const cloudDate = (idxDate2 !== -1 && line[idxDate2]) ? String(line[idxDate2]).trim() : (idxDate1 !== -1 ? String(line[idxDate1] || '').trim() : '');
+          const cloudNote = idxNote !== -1 ? String(line[idxNote] || '').trim() : '';
+          const primarySerial = assetId || equipCode || `ROW_${r + 1}`;
+          const localMatch = inventoryData.find(it => it.serial.toLowerCase() === primarySerial.toLowerCase());
+          const dirty = preserveLocalDirty && localMatch && checkpoint[localMatch.serial] !== undefined && checkpoint[localMatch.serial] !== buildItemSyncSignature(localMatch);
+          const finalChecked = dirty ? localMatch.checked : cloudChecked;
+          const finalDate = dirty ? localMatch.date : (cloudChecked ? (cloudDate || today) : '');
+          const finalNote = dirty ? localMatch.note : (cloudNote || localMatch?.note || '');
+          if (!localMatch) {
+            const created = { id: `cloud_${r}_${Date.now()}`, checked: finalChecked, date: finalDate, updatedAt: Date.now(), company: company || '麗冠', name: assetName || equipName || primarySerial, code: equipCode || assetId, location, serial: primarySerial, note: finalNote, source: '雲端' };
+            inventoryData.push(created);
+            checkpoint[created.serial] = buildItemSyncSignature(created);
+          }
+          parsed.push({ rowNum: r + 1, company, equipCode, equipName, assetId, assetName, location, checked: finalChecked, date: finalDate, note: finalNote });
+        }
+        saveSyncCheckpoint(checkpoint);
+        cloudRowsCache = parsed;
+        lastCloudPullAt = Date.now();
+        saveToLocal(true);
+        renderCloudSheetList();
+        if (badge) badge.textContent = `✅ 已同步雲端主檔 ${parsed.length} 筆（${new Date().toTimeString().slice(0, 8)}）`;
+        if (!silent) setStatus(`☁️ 已抓回雲端最新主檔 ${parsed.length} 筆`, 'success');
+      } catch (err) {
+        if (badge) badge.textContent = `⚠️ 雲端拉取提示：${err.message}`;
+      }
+    }
+    function renderCloudSheetList() {
+      renderCloudAssetAuditTable();
+      const container = document.getElementById('cloudSheetListContainer');
+      if (!container) return;
+      const kw = (document.getElementById('cloudSearchInput')?.value || '').trim().toLowerCase();
+      const list = cloudRowsCache.filter(r => !kw || `${r.company} ${r.assetId} ${r.assetName} ${r.equipCode} ${r.location} ${r.note}`.toLowerCase().includes(kw));
+      if (!list.length) { container.innerHTML = '<div class="text-center py-6 text-amber-800 font-bold text-sm">尚無雲端資料</div>'; return; }
+      container.innerHTML = list.slice(0, 200).map(r => `
+        <div class="p-2 rounded-xl border ${r.checked ? 'bg-emerald-50 border-emerald-500' : 'bg-white border-amber-200'} flex items-center gap-2">
+          <input type="checkbox" ${r.checked ? 'checked' : ''} onchange="updateCloudAssetAuditCheck(${r.rowNum})" class="w-6 h-6 accent-emerald-600 cursor-pointer shrink-0" />
+          <div class="flex-1 min-w-0">
+            <div class="font-black text-sm text-amber-950 truncate">${escapeHtml(r.assetId || r.equipCode)} · ${escapeHtml(r.assetName || r.equipName)}</div>
+            <div class="text-xs font-bold text-stone-700 truncate">${escapeHtml(r.company || '麗冠')} ｜ ${escapeHtml(r.location || '無')}</div>
+          </div>
+        </div>`).join('');
+    }
+    function scheduleAutoCloudPush() {
+      if (!cloudConfig.autoSync || !cloudConfig.gasUrl) return;
+      clearTimeout(autoPushTimer);
+      autoPushTimer = setTimeout(() => pushToGoogleSheet(true), 1500);
+    }
+    function renderCloudWriteDetails(summaryText, etaText, lines) {
+      const s = document.getElementById('cloudWriteProgressSummary');
+      const e = document.getElementById('cloudWriteEtaText');
+      const l = document.getElementById('cloudWriteDetailList');
+      if (s) s.textContent = summaryText;
+      if (e) e.textContent = etaText;
+      if (l && Array.isArray(lines)) l.innerHTML = lines.map(x => `<div class="truncate">${escapeHtml(x)}</div>`).join('');
+    }
+    async function pushToGoogleSheet(silent = false) {
+      if (isPushingCloud || !cloudConfig.gasUrl) return;
+      isPushingCloud = true;
+      const checkpoint = loadSyncCheckpoint();
+      const pending = inventoryData.filter(it => checkpoint[it.serial] !== buildItemSyncSignature(it));
+      if (!pending.length) { isPushingCloud = false; return; }
+      const batchSize = 20;
+      let sent = 0, updated = 0;
+      const startMs = performance.now();
+      try {
+        for (let i = 0; i < pending.length; i += batchSize) {
+          const chunk = pending.slice(i, i + batchSize);
+          const payload = {
+            sheetId: cloudConfig.sheetId, gid: cloudConfig.gid, updatedAt: new Date().toISOString(),
+            items: chunk.map(x => ({ serial: x.serial, code: x.code, checked: x.checked ? 1 : 0, date: x.checked ? (x.date || getFormattedDate()) : '', note: x.note || '' }))
+          };
+          const res = await fetch(cloudConfig.gasUrl, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) });
+          const data = await res.json();
+          updated += Number(data?.updated || 0);
+          chunk.forEach(x => { checkpoint[x.serial] = buildItemSyncSignature(x); });
+          saveSyncCheckpoint(checkpoint);
+          sent += chunk.length;
+        }
+        renderCloudWriteDetails(`寫回完成：傳送 ${sent} 筆，試算表異動 ${updated} 筆`, `耗時 ${((performance.now() - startMs) / 1000).toFixed(2)}s`, []);
+        if (!silent) setStatus(`✅ 已寫回雲端 ${sent} 筆`, 'success');
+      } catch (err) {
+        if (!silent) setStatus(`⚠️ 寫回中斷：${err.message}`, 'warn');
+      } finally {
+        isPushingCloud = false;
+      }
+    }
+  </script>
+</body>
+</html>
