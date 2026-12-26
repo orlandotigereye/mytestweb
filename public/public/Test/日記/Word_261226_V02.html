@@ -1,0 +1,2070 @@
+<!DOCTYPE html>
+<!--
+檔名/版號：Word_261226_V02.html (SSOT: Word_261226_V02)
+目標：依 V01 原地升版，保留正文 75% 佔比、側邊抽屜、7 個內層分頁、Firebase RTDB 即時同步與 Google Sheet 歸檔，並採「人話優先」管理介面
+新增：離頁三掛載 (beforeunload/pagehide/visibilitychange)、匯出前/後行數與檔尾標記一致性對照、關鍵模組與 Blob 校驗、中文外部參考開關與更新頻率選單
+修改：SSOT 版號統一為 Word_261226_V02、移除全域 * { font-size: ... !important; } 壓平、兩個下載鍵預設檔名對齊版號、管理頁人話顯示、遠端回寫游標與衝突保護
+移除：無移除既有功能（保留既有 LS_KEYS 以維持相容）
+-->
+
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=3.0, user-scalable=yes">
+    <title>Royal Gold App Shell Wordlist Q - 詞庫Q (Firebase即時雙軌版 Word_261226_V02)</title>
+
+    <!-- External Dependencies & Versions -->
+    <!-- Font Awesome 5.15.4 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+    <!-- Firebase SDKs - Compat 9.6.1 -->
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
+
+    <style>
+        /* Global Theme: Royal Gold Universal v3 - Gold Shimmer Edition */
+        :root {
+            --gold-primary: #ffd700;
+            --gold-secondary: #ffae00;
+            --gold-dark: #b8860b;
+            --gold-light: #FFFACD;
+            --gold-text-hover: #ffffff;
+
+            --primary-color: #333333;
+            --accent-color: var(--gold-primary);
+            --accent-dark: var(--gold-dark);
+            --accent-light: var(--gold-light);
+            --bg-color: #fdf8e8;
+            --card-bg: rgba(255, 255, 240, 0.95);
+            --text-color: #333333;
+            --muted-color: #6a6a6a;
+            --success-color: #27ae60;
+            --firebase-color: #ff8f00;
+
+            --space-xs: 4px;
+            --space-sm: 8px;
+            --space-md: 12px;
+            --space-lg: 20px;
+            --radius-sm: 6px;
+            --radius-md: 12px;
+            --radius-lg: 20px;
+
+            /* 基準檢查變數 --fs-base: 0.5rem，搭配層級防破版，不使用全域 !important 壓平 */
+            --fs-base: 0.5rem;
+            --base-font-size: clamp(var(--fs-base), 1.2vw + 0.4rem, 1rem);
+            --main-font: 'Segoe UI', 'Noto Sans TC', system-ui, sans-serif;
+            --touch-min-h: 44px;
+        }
+
+        html.dark {
+            --bg-color: #2d2516;
+            --card-bg: rgba(58, 47, 26, 0.96);
+            --text-color: #fff3c4;
+            --muted-color: #e0c980;
+            --gold-light: #4a3d20;
+        }
+
+        *, *::before, *::after {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            text-shadow: 0.5px 0.5px 1px rgba(0, 0, 0, 0.15);
+        }
+
+        h1, h1 * { font-size: calc(var(--base-font-size) * 1.4); }
+
+        html, body {
+            width: 100%;
+            max-width: 100vw;
+            margin: 0;
+            padding: 0;
+            overflow-x: hidden;
+        }
+
+        body {
+            font-family: var(--main-font);
+            font-size: var(--base-font-size);
+            background-color: var(--bg-color);
+            background-image: url('https://www.transparenttextures.com/patterns/gold-tips.png');
+            background-attachment: fixed;
+            background-size: auto;
+            color: var(--text-color);
+            line-height: 1.6;
+            text-align: left;
+            opacity: 0.98;
+        }
+
+        .tabs-container {
+            display: flex;
+            background: linear-gradient(to right, var(--gold-dark), var(--gold-primary));
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.35), inset 0 -3px 8px rgba(255,215,0,0.3);
+            width: 100%;
+        }
+
+        .tab-btn {
+            flex: 1;
+            padding: var(--space-md);
+            min-height: var(--touch-min-h);
+            border: none;
+            background: transparent;
+            color: #333333;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-align: center;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            position: relative;
+            overflow: hidden;
+            text-decoration: underline;
+            text-underline-offset: 3px;
+        }
+
+        .tab-btn:hover {
+            color: var(--gold-dark);
+            background: rgba(255, 215, 0, 0.1);
+        }
+
+        .tab-btn.active {
+            color: #000000;
+            background: rgba(255, 215, 0, 0.5);
+            border-bottom: 3px solid var(--gold-primary);
+            box-shadow: inset 0 0 10px var(--gold-primary), 0 0 5px var(--gold-secondary);
+            text-decoration: none;
+        }
+
+        .content-section {
+            display: none;
+            padding: var(--space-md);
+            animation: fadeIn 0.4s ease;
+            width: 100%;
+            max-width: 100%;
+        }
+        .content-section.active { display: block; }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(5px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .card {
+            background: var(--card-bg);
+            border: 2px solid var(--gold-secondary);
+            border-radius: var(--radius-md);
+            padding: var(--space-md);
+            box-shadow: 0 0 15px var(--gold-dark);
+            margin-bottom: var(--space-md);
+            transition: transform 0.2s, border-color 0.2s, box-shadow 0.2s;
+            width: 100%;
+            max-width: 100%;
+            overflow-x: hidden;
+        }
+
+        .card:hover {
+            transform: translateY(-2px);
+            border-color: var(--gold-primary);
+            box-shadow: 0 0 20px var(--gold-primary);
+        }
+
+        .card h2 {
+            margin-top: 0;
+            color: var(--gold-dark);
+            border-bottom: 1px solid var(--gold-dark);
+            padding-bottom: var(--space-xs);
+            margin-bottom: var(--space-md);
+        }
+
+        .btn-gold {
+            background: linear-gradient(to bottom, var(--gold-primary), var(--gold-dark));
+            color: #1f1604;
+            font-weight: bold;
+            padding: var(--space-sm) var(--space-md);
+            min-height: var(--touch-min-h);
+            border-radius: 999px;
+            cursor: pointer;
+            border: 1px solid var(--gold-light);
+            text-shadow: 0 1px 1px rgba(255,255,255,0.5);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            transition: all 0.2s ease;
+            white-space: nowrap;
+            text-decoration: underline;
+            text-underline-offset: 2px;
+        }
+        .btn-gold:hover:not(:disabled) {
+            filter: brightness(1.15);
+            box-shadow: 0 0 12px var(--gold-primary);
+            transform: translateY(-1px);
+        }
+        .btn-gold:active { transform: scale(0.98); opacity: 0.95; }
+
+        textarea, input, select {
+            width: 100%;
+            max-width: 100%;
+            padding: var(--space-sm);
+            min-height: var(--touch-min-h);
+            border: 1px solid var(--gold-secondary);
+            border-radius: var(--radius-sm);
+            background: rgba(255, 255, 255, 0.92);
+            color: #222222;
+            font-size: var(--base-font-size);
+        }
+
+        .toast {
+            position: fixed;
+            bottom: 80px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: linear-gradient(to right, var(--gold-dark), var(--gold-secondary));
+            color: #1f1604;
+            padding: 10px 20px;
+            border-radius: 25px;
+            z-index: 3000;
+            display: none;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.3);
+            font-weight: bold;
+            max-width: 90%;
+            word-break: break-all;
+        }
+
+        .spinner-overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(59, 42, 10, 0.65);
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 4000;
+        }
+
+        .loader {
+            border: 4px solid var(--gold-light);
+            border-top: 4px solid var(--gold-primary);
+            border-radius: 50%;
+            width: 40px; height: 40px;
+            animation: spin 0.8s linear infinite;
+            box-shadow: 0 0 10px var(--gold-primary), inset 0 0 5px var(--gold-secondary);
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        .wordlist-app {
+            width: 100%;
+            height: calc(100dvh - 52px);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            background-color: transparent;
+            position: relative;
+        }
+
+        .wordlist-tabs {
+            display: flex;
+            flex-direction: row;
+            flex-wrap: nowrap;
+            align-items: center;
+            gap: var(--space-sm);
+            padding: var(--space-sm);
+            background: var(--card-bg);
+            flex-shrink: 0;
+            border-bottom: 1px solid var(--gold-light);
+            overflow-x: auto;
+            overflow-y: hidden;
+            scroll-snap-type: x mandatory;
+            -webkit-overflow-scrolling: touch;
+            scrollbar-width: none;
+            width: 100%;
+        }
+
+        .wordlist-tabs::-webkit-scrollbar { display: none; }
+
+        .wordlist-tab-btn {
+            flex: 0 0 auto;
+            scroll-snap-align: start;
+            border: 1px solid var(--gold-secondary);
+            border-radius: 999px;
+            padding: 0 16px;
+            min-height: var(--touch-min-h);
+            min-width: 72px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            background: var(--gold-light);
+            color: var(--text-color);
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            white-space: nowrap;
+            text-decoration: underline;
+            text-underline-offset: 2px;
+        }
+
+        .wordlist-tab-btn.active {
+            background: linear-gradient(to bottom, var(--gold-primary), var(--gold-secondary));
+            color: #1f1604;
+            border-color: var(--gold-dark);
+            box-shadow: 0 2px 8px rgba(0,0,0,0.18);
+            text-decoration: none;
+        }
+
+        @media (min-width: 768px) {
+            .wordlist-tab-btn { flex: 1 1 0; }
+        }
+
+        .wordlist-tab {
+            flex: 1;
+            display: none;
+            flex-direction: column;
+            overflow: hidden;
+            min-height: 0;
+        }
+
+        .wordlist-tab.active { display: flex; }
+
+        .wordlist-search-wrap {
+            padding: var(--space-sm);
+            background: var(--card-bg);
+            flex-shrink: 0;
+            width: 100%;
+            display: flex;
+            gap: var(--space-xs);
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        .wordlist-search-input {
+            width: 100%;
+            border: 1px solid var(--gold-secondary);
+            outline: none;
+            border-radius: var(--radius-sm);
+            padding: var(--space-sm);
+            background: rgba(255,255,255,0.95);
+            color: #222222;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+        }
+
+        .wordlist-quick-list {
+            display: flex;
+            flex-wrap: nowrap;
+            gap: var(--space-xs);
+            overflow-x: auto;
+            overflow-y: hidden;
+            padding: var(--space-sm);
+            background: var(--bg-color);
+            scrollbar-width: none;
+            -webkit-overflow-scrolling: touch;
+            flex-shrink: 0;
+            border-bottom: 1px solid var(--gold-light);
+            max-height: 44px;
+            width: 100%;
+        }
+
+        #liveCandidateBar {
+            position: sticky;
+            top: 0;
+            z-index: 10;
+            background: rgba(255, 255, 240, 0.98);
+            border-bottom: 1px solid var(--gold-secondary);
+        }
+
+        .wordlist-quick-list::-webkit-scrollbar { display: none; }
+
+        .wordlist-word-btn {
+            flex-shrink: 0;
+            border: none;
+            border-radius: 999px;
+            padding: 4px 10px;
+            min-height: 34px;
+            background: linear-gradient(135deg, var(--gold-primary), var(--gold-dark));
+            color: #1f1604;
+            font-weight: bold;
+            white-space: nowrap;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .wordlist-word-btn:active { transform: scale(0.96); }
+
+        .wordlist-editor-wrap {
+            flex: 0 0 75%;
+            height: 75%;
+            min-height: 55dvh;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            width: 100%;
+            border: 1px solid var(--gold-secondary);
+            border-radius: var(--radius-sm);
+            background: var(--card-bg);
+        }
+
+        #diaryInput {
+            flex: 1;
+            width: 100%;
+            border: none;
+            outline: none;
+            resize: none;
+            overflow-y: auto;
+            overflow-x: hidden;
+            background: var(--card-bg);
+            color: var(--text-color);
+            padding: var(--space-md);
+            line-height: 1.8;
+            white-space: pre-wrap;
+            word-break: break-word;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        .wordlist-bottom {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            min-height: 36px;
+            padding: 4px 8px;
+            background: var(--card-bg);
+            color: var(--muted-color);
+            flex-shrink: 0;
+            border-top: 1px solid var(--gold-light);
+            width: 100%;
+            flex-wrap: nowrap;
+            overflow-x: auto;
+            gap: var(--space-xs);
+        }
+
+        .wordlist-words-list,
+        .wordlist-history-list,
+        .wordlist-encyclopedia-list,
+        .wordlist-outline-list,
+        .wordlist-tag-list {
+            flex: 1;
+            overflow-y: auto;
+            overflow-x: hidden;
+            padding: var(--space-sm);
+            display: flex;
+            flex-direction: column;
+            gap: var(--space-xs);
+            -webkit-overflow-scrolling: touch;
+            width: 100%;
+            min-height: 0;
+        }
+
+        .wordlist-word-card,
+        .wordlist-history-card,
+        .wordlist-cloud-card,
+        .wordlist-encyclopedia-card,
+        .wordlist-outline-card,
+        .wordlist-tag-card {
+            background: var(--card-bg);
+            border: 1px solid var(--gold-light);
+            border-radius: var(--radius-sm);
+            padding: var(--space-sm);
+            line-height: 1.6;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            width: 100%;
+            gap: var(--space-sm);
+        }
+
+        .wordlist-word-card .wordlist-word-text,
+        .wordlist-history-card .wordlist-content {
+            flex: 1;
+            word-break: break-word;
+        }
+
+        .wordlist-cloud-wrap {
+            flex: 1;
+            overflow-y: auto;
+            padding: var(--space-md);
+            min-height: 0;
+        }
+
+        .wordlist-cloud-card {
+            flex-direction: column;
+            align-items: stretch;
+            padding: var(--space-md);
+            margin-bottom: var(--space-md);
+        }
+
+        .sync-heartbeat-indicator {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            font-weight: bold;
+            cursor: pointer;
+            padding: 2px 8px;
+            min-height: 30px;
+            border-radius: 999px;
+            background: rgba(0,0,0,0.05);
+        }
+        .sync-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+        .sync-dot.green { background-color: #27ae60; box-shadow: 0 0 6px #27ae60; animation: pulse 2s infinite; }
+        .sync-dot.yellow { background-color: #f39c12; box-shadow: 0 0 6px #f39c12; }
+        .sync-dot.red { background-color: #e74c3c; box-shadow: 0 0 6px #e74c3c; }
+        .sync-dot.firebase { background-color: var(--firebase-color); box-shadow: 0 0 6px var(--firebase-color); animation: pulse 1.2s infinite; }
+
+        @keyframes pulse {
+            0% { transform: scale(0.95); opacity: 0.8; }
+            50% { transform: scale(1.15); opacity: 1; }
+            100% { transform: scale(0.95); opacity: 0.8; }
+        }
+
+        #logList p {
+            margin: 3px 0;
+            padding-bottom: 3px;
+            border-bottom: 1px dotted #ddd;
+            word-break: break-all;
+        }
+
+        .compact-toolbar {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 8px;
+            background: var(--card-bg);
+            border-bottom: 1px solid var(--gold-light);
+            flex-shrink: 0;
+            overflow-x: auto;
+        }
+        .compact-toolbar .btn-gold,
+        .compact-toolbar input,
+        .compact-toolbar select {
+            min-height: 34px;
+            padding: 4px 8px;
+        }
+        .collapsible-panel {
+            display: none;
+            flex-shrink: 0;
+            background: var(--bg-color);
+            border-bottom: 1px solid var(--gold-secondary);
+        }
+        .collapsible-panel.open { display: block; }
+
+        .side-drawer-backdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(45, 37, 22, 0.45);
+            z-index: 2500;
+        }
+        .side-drawer-backdrop.open { display: block; }
+        .side-drawer {
+            position: fixed;
+            top: 0;
+            right: -100%;
+            width: min(90vw, 380px);
+            height: 100dvh;
+            background: var(--bg-color);
+            border-left: 2px solid var(--gold-secondary);
+            box-shadow: -6px 0 24px rgba(0,0,0,0.28);
+            z-index: 2600;
+            transition: right 0.22s ease;
+            display: flex;
+            flex-direction: column;
+            overflow-y: auto;
+            padding: 10px;
+            gap: 8px;
+        }
+        .side-drawer.open { right: 0; }
+
+        .ref-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 8px 10px;
+            border: 1px solid var(--gold-secondary);
+            border-radius: var(--radius-sm);
+            background: var(--card-bg);
+            margin-bottom: 8px;
+        }
+        .ref-row-meta {
+            flex: 1 1 200px;
+        }
+        .ref-row-controls {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .ref-row-controls select {
+            width: auto;
+            min-height: 36px;
+            padding: 4px 8px;
+        }
+    </style>
+</head>
+<body>
+    <div id="app-container">
+        <div class="tabs-container">
+            <button class="tab-btn active" data-tab-id="mainTab">
+                <i class="fas fa-book"></i> 寫作平台
+            </button>
+            <button class="tab-btn" data-tab-id="serverLogTab">
+                <i class="fas fa-server"></i> 伺服器訊息
+            </button>
+            <button class="tab-btn" data-tab-id="settingTab">
+                <i class="fas fa-cog"></i> 管理
+            </button>
+        </div>
+
+        <div id="mainTab" class="content-section active">
+            <div class="wordlist-app">
+                <div class="wordlist-tabs" role="tablist" aria-label="功能選單">
+                    <button class="wordlist-tab-btn active" id="tabWriteBtn" data-tab-id="write" role="tab">寫作</button>
+                    <button class="wordlist-tab-btn" id="tabWordsBtn" data-tab-id="words" role="tab">詞庫</button>
+                    <button class="wordlist-tab-btn" id="tabHistoryBtn" data-tab-id="history" role="tab">歷史</button>
+                    <button class="wordlist-tab-btn" id="tabCloudBtn" data-tab-id="cloud" role="tab">雲端</button>
+                    <button class="wordlist-tab-btn" id="tabEncyclopediaBtn" data-tab-id="encyclopedia" role="tab"><i class="fas fa-globe"></i> 百科</button>
+                    <button class="wordlist-tab-btn" id="tabOutlineBtn" data-tab-id="outline" role="tab"><i class="fas fa-sitemap"></i> 大綱</button>
+                    <button class="wordlist-tab-btn" id="tabTagBtn" data-tab-id="tag" role="tab"><i class="fas fa-tags"></i> Tag分類</button>
+                </div>
+
+                <div class="wordlist-tab active" id="tabWrite">
+                    <div class="compact-toolbar">
+                        <input type="date" id="dailyDateSelect" class="wordlist-search-input" style="max-width: 138px;" title="選擇記錄日期">
+                        <select id="articleTagSelect" class="wordlist-search-input" style="max-width: 96px;" title="選擇文章Tag分類"></select>
+                        <button class="btn-gold" id="toggleSideToolsBtn" type="button"><i class="fas fa-sliders-h"></i> 工具/檢索</button>
+                        <button class="btn-gold" id="toggleCandidateBarBtn" type="button"><i class="fas fa-spell-check"></i> 候選</button>
+                    </div>
+
+                    <div id="liveCandidateBar" class="wordlist-quick-list collapsible-panel"></div>
+
+                    <div id="sideDrawerBackdrop" class="side-drawer-backdrop" aria-hidden="true"></div>
+                    <aside id="sideDrawer" class="side-drawer" aria-label="側邊工具面板">
+                        <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--gold-secondary); padding-bottom:6px;">
+                            <strong>側邊工具與檢索</strong>
+                            <button class="btn-gold" id="closeSideDrawerBtn" type="button">隱藏</button>
+                        </div>
+                        <input id="quickSearch" class="wordlist-search-input" placeholder="輸入字串快速搜尋..." autocomplete="off">
+                        <div id="quickList" class="wordlist-quick-list" style="max-height: 76px; flex-wrap: wrap;"></div>
+                        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                            <button class="btn-gold" id="loadDailyBtn" title="回叫指定日期的 Daily 記錄">回叫記錄</button>
+                            <button class="btn-gold" id="loadLatestGoogleSheetBtn" title="即時抓取 Google Sheet 最新一筆"><i class="fas fa-sync"></i> 抓最新一筆</button>
+                            <button class="btn-gold" id="testSaveAndLoadBtn" style="background: linear-gradient(to bottom, #2ecc71, #27ae60); color: #ffffff;" title="先存入 Google Sheet 再呼叫回來測試"><i class="fas fa-cloud-upload-alt"></i> 存雲端並測試呼叫</button>
+                        </div>
+                        <div style="display:flex; gap:6px;">
+                            <input id="findInput" class="wordlist-search-input" placeholder="尋找文章中特定字詞或句子..." style="flex:1;">
+                            <button class="btn-gold" id="findNextBtn">下一個</button>
+                        </div>
+                        <div id="findResultsBox" style="max-height: 90px; overflow-y: auto; background: rgba(255,255,255,0.9); padding: 4px 8px; display: none; border: 1px solid var(--gold-secondary);"></div>
+                        <div id="recordedDatesBar" style="padding: 6px; background: var(--card-bg); border: 1px solid var(--gold-secondary); border-radius:6px; display:flex; flex-direction:column; gap:4px;">
+                            <span style="font-weight: bold; color: var(--gold-dark);"><i class="fas fa-calendar-check"></i> 有記錄的日期：</span>
+                            <span id="recordedDatesList" style="display: flex; flex-wrap:wrap; gap: 6px;">載入中...</span>
+                        </div>
+                        <div style="padding: 6px; background: var(--card-bg); border: 1px solid var(--gold-light); border-radius:6px;">
+                            <div style="display:flex; justify-content:space-between; margin-bottom:4px;">
+                                <strong>目標進度(2000字)</strong>
+                                <span id="goalPercentText" style="font-weight: bold;">0%</span>
+                            </div>
+                            <div style="width: 100%; background: #eee; border-radius: 999px; height: 10px; overflow: hidden; border: 1px solid var(--gold-secondary);">
+                                <div id="goalProgressBar" style="width: 0%; height: 100%; background: linear-gradient(to right, var(--gold-secondary), var(--gold-primary)); transition: width 0.3s;"></div>
+                            </div>
+                        </div>
+                    </aside>
+
+                    <div class="wordlist-editor-wrap">
+                        <textarea id="diaryInput" placeholder="開始輸入文章，將透過 Firebase 0.1秒跨裝置即時同步，並定時/手動歸檔至 Google Sheet Daily 分頁..." spellcheck="false"></textarea>
+                    </div>
+                    <div class="wordlist-bottom">
+                        <div id="charCount" style="display:flex; gap:12px; align-items:center;"><span>字數：0</span> <span id="readTimeCount" style="color:var(--muted-color); margin-left:8px;">預估閱讀：0 分鐘</span></div>
+                        <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+                            <div id="firebaseStatus" class="sync-heartbeat-indicator" title="Firebase 0.1秒跨裝置即時同步狀態">
+                                <span class="sync-dot firebase" id="fbDot"></span>
+                                <span id="fbText">RTDB 待命中</span>
+                            </div>
+                            <span id="syncDailyStatus" style="color:var(--success-color); font-weight:bold;">Daily 待命</span>
+                            <div id="cloudStatus" class="sync-heartbeat-indicator" title="點擊重新同步詞庫">
+                                <span class="sync-dot green" id="syncDot"></span>
+                                <span id="syncText">詞庫同步中</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="wordlist-tab" id="tabWords">
+                    <div class="wordlist-search-wrap">
+                        <input id="wordSearch" class="wordlist-search-input" placeholder="搜尋詞庫...">
+                    </div>
+                    <div style="padding:var(--space-sm);">
+                        <div style="display:flex; gap:var(--space-xs);">
+                            <input id="newWord" class="wordlist-search-input" placeholder="新增詞語..." style="flex:1;">
+                            <button class="btn-gold" id="addWordBtn">新增</button>
+                        </div>
+                    </div>
+                    <div id="wordsList" class="wordlist-words-list"></div>
+                </div>
+
+                <div class="wordlist-tab" id="tabHistory">
+                    <div style="padding:var(--space-sm);">
+                        <button class="btn-gold" style="width:100%;" id="saveHistoryBtn">保存目前日記</button>
+                    </div>
+                    <div id="historyList" class="wordlist-history-list"></div>
+                </div>
+
+                <div class="wordlist-tab" id="tabCloud">
+                    <div class="wordlist-cloud-wrap">
+                        <div class="wordlist-cloud-card">
+                            <div style="font-weight:bold; margin-bottom:10px;">雙軌同步管理（Firebase RTDB 即時層 + Google Sheets 歸檔層）</div>
+                            <div style="word-break:break-all; line-height:1.8; margin-bottom: 10px;">
+                                目標試算表：<a href="https://docs.google.com/spreadsheets/d/1nDB6vdXWL3STX4__A4W2d9TeBm3v18fMumgK90lWnNc/edit?gid=118573575#gid=118573575" target="_blank" style="color: var(--gold-dark); font-weight: bold; text-decoration: underline;">開啟 Google Sheet (gid=118573575)</a>
+                            </div>
+                            <div style="display:flex; flex-wrap:wrap; gap:var(--space-xs);">
+                                <a href="https://docs.google.com/spreadsheets/d/1nDB6vdXWL3STX4__A4W2d9TeBm3v18fMumgK90lWnNc/edit?gid=118573575#gid=118573575" target="_blank" class="btn-gold" style="text-decoration: none;">
+                                    <i class="fas fa-external-link-alt"></i> 開啟 Google Sheet
+                                </a>
+                                <button class="btn-gold" id="archiveDailyNowBtn"><i class="fas fa-database"></i> 立即歸檔至 Google Sheet</button>
+                                <button class="btn-gold" id="reloadCloudWordsBtn">重新同步詞庫</button>
+                                <button class="btn-gold" id="uploadCloudWordsBtn"><i class="fas fa-upload"></i> 上傳同步詞庫</button>
+                                <button class="btn-gold" id="exportJsonBtn" style="background:var(--gold-primary);"><i class="fas fa-file-export"></i> 匯出所有備份 (JSON)</button>
+                                <label class="btn-gold" style="cursor:pointer; margin:0;"><i class="fas fa-file-import"></i> 匯入還原備份
+                                    <input type="file" id="importJsonInput" accept=".json" style="display:none;">
+                                </label>
+                                <button class="btn-gold" id="toggleDarkModeBtn">夜間模式</button>
+                                <button class="btn-gold" id="downloadWordlistBtn"><i class="fas fa-download"></i> 下載原始碼 (Word_261226_V02.html)</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="wordlist-tab" id="tabEncyclopedia">
+                    <div class="wordlist-search-wrap">
+                        <input id="encyclopediaSearch" class="wordlist-search-input" placeholder="搜尋百科全書...">
+                    </div>
+                    <div style="padding:var(--space-sm);">
+                        <div style="display:flex; gap:var(--space-xs); flex-wrap:wrap;">
+                            <input id="newEncyclopediaEntryName" class="wordlist-search-input" placeholder="條目名稱..." style="flex:1;">
+                            <select id="newEncyclopediaEntryType" class="wordlist-search-input" style="flex:0.5; min-width: 80px;">
+                                <option value="character">角色</option>
+                                <option value="location">地點</option>
+                                <option value="item">物品</option>
+                                <option value="concept">概念</option>
+                                <option value="other">其他</option>
+                            </select>
+                            <textarea id="newEncyclopediaEntryDescription" class="wordlist-search-input" placeholder="描述..." rows="2" style="flex-basis: 100%;"></textarea>
+                            <button class="btn-gold" id="addEncyclopediaEntryBtn" style="flex:1;">新增條目</button>
+                        </div>
+                    </div>
+                    <div id="encyclopediaList" class="wordlist-encyclopedia-list"></div>
+                </div>
+
+                <div class="wordlist-tab" id="tabOutline">
+                    <div style="padding:var(--space-sm);">
+                        <div style="display:flex; gap:var(--space-xs); flex-wrap:wrap;">
+                            <input id="newOutlineEntryTitle" class="wordlist-search-input" placeholder="章節/場景標題..." style="flex:1;">
+                            <textarea id="newOutlineEntrySummary" class="wordlist-search-input" placeholder="摘要..." rows="2" style="flex-basis: 100%;"></textarea>
+                            <button class="btn-gold" id="addOutlineEntryBtn" style="flex:1;">新增章節/場景</button>
+                        </div>
+                    </div>
+                    <div id="outlineList" class="wordlist-outline-list"></div>
+                </div>
+
+                <div class="wordlist-tab" id="tabTag">
+                    <div style="padding:var(--space-sm);">
+                        <div style="display:flex; gap:var(--space-xs); flex-wrap:wrap;">
+                            <input id="newTagNameInput" class="wordlist-search-input" placeholder="輸入新的 Tag 分類名稱..." style="flex:1;">
+                            <button class="btn-gold" id="addTagBtn" style="flex:0.3;">新增分類</button>
+                        </div>
+                    </div>
+                    <div style="padding: 0 var(--space-sm); font-weight: bold; color: var(--gold-dark);">現有 Tag 分類列表（點擊可依此 Tag 取得最新文章）</div>
+                    <div id="tagList" class="wordlist-tag-list"></div>
+                </div>
+            </div>
+        </div>
+
+        <div id="serverLogTab" class="content-section">
+            <div class="card">
+                <h2><i class="fas fa-server"></i> 雲端同步與伺服器日誌</h2>
+                <p style="color:var(--muted-color); margin-bottom: 10px;">記錄每次與 Firebase RTDB 與 Google Apps Script 同步的狀態：</p>
+                <div id="logList" style="background: rgba(255,255,255,0.9); padding: 10px; border-radius: 6px; border: 1px solid var(--gold-secondary); max-height: 400px; overflow-y: auto;"><p>等待伺服器訊息...</p></div>
+            </div>
+        </div>
+
+        <div id="settingTab" class="content-section">
+            <div class="card">
+                <h2><i class="fas fa-cog"></i> 管理與一致性校驗</h2>
+                <p id="codeStatsInfo">版號：Word_261226_V02 | 載入中...</p>
+                <div style="display: flex; flex-direction: column; gap: 10px;">
+                    <button class="btn-gold" id="verifyConsistencyBtn"><i class="fas fa-check-circle"></i> 檢查檔案完整性</button>
+                    <button class="btn-gold" id="downloadAppShellBtn"><i class="fas fa-download"></i> 備份完整程式碼 (Word_261226_V02.html)</button>
+                </div>
+                <div style="margin-top:16px;">
+                    <h3 style="margin:0 0 8px 0; color:var(--gold-dark);">擴充功能開關（預設停用、省流量）</h3>
+                    <div id="refConfigPanel"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast" class="toast"></div>
+    <div id="spinner" class="spinner-overlay">
+        <div class="loader"></div>
+        <p id="spinner-text" style="margin-top:10px; font-weight:bold; color:var(--accent-light);">Processing...</p>
+    </div>
+
+    <script>
+        /* =====================================================================
+         * 模組 1：APP_CORE（核心基礎設施、SSOT版號、Firebase、LocalStorage、校驗下載）
+         * ===================================================================== */
+        var APP_CORE = {
+            version: "Word_261226_V02",
+            mockMode: false,
+            maxSingleFileLines: 4557,
+            clientId: "client_" + Math.random().toString(36).substring(2, 10) + "_" + Date.now(),
+            endpointSlots: {
+                firebaseConfig: {
+                    apiKey: "AIzaSyDRgBVUSuLlxsZiRCPUqfTUoHrNfZY70vs",
+                    authDomain: "inventory-y.firebaseapp.com",
+                    databaseURL: "https://inventory-y-default-rtdb.firebaseio.com",
+                    projectId: "inventory-y"
+                }
+            },
+            referencePages: [
+                { key: "cjk_dict", title: "中文字典", desc: "查詢漢字筆畫與基本字詞參考", enabled: false, version: "v1", ttlMs: 86400000 },
+                { key: "astro_dict", title: "星象資料", desc: "占星與星體對照參考資料", enabled: false, version: "v1", ttlMs: 86400000 },
+                { key: "lunar_stack", title: "曆法工具", desc: "農曆、節氣與月相計算輔助", enabled: false, version: "v1", ttlMs: 86400000 },
+                { key: "api_config", title: "連線金鑰設定", desc: "外部服務驗證設定槽位", enabled: false, version: "v1", ttlMs: 3600000 }
+            ],
+            db: null,
+            _initialized: false,
+            lastExportCheck: null,
+
+            init: function() {
+                if (this._initialized) return;
+                if (typeof firebase !== 'undefined') {
+                    try {
+                        if (!firebase.apps.length) {
+                            firebase.initializeApp(this.endpointSlots.firebaseConfig);
+                        }
+                        this.db = firebase.database();
+                    } catch (e) {
+                        this.handleError(e, 'Firebase:Init');
+                    }
+                }
+                this.loadReferencePrefs();
+                this.setupTabs();
+                this.renderReferencePanel();
+                this.updateCodeStats();
+                this._initialized = true;
+                window.dispatchEvent(new CustomEvent('coreReady', { detail: { core: this } }));
+            },
+
+            loadReferencePrefs: function() {
+                var saved = this.getLocal('RW_REF_PREFS_V1', null);
+                if (!saved || typeof saved !== 'object') return;
+                this.referencePages.forEach(function(item) {
+                    if (saved[item.key]) {
+                        item.enabled = Boolean(saved[item.key].enabled);
+                        if (typeof saved[item.key].ttlMs === 'number') {
+                            item.ttlMs = saved[item.key].ttlMs;
+                        }
+                    }
+                });
+            },
+
+            saveReferencePrefs: function() {
+                var map = {};
+                this.referencePages.forEach(function(item) {
+                    map[item.key] = { enabled: item.enabled, ttlMs: item.ttlMs };
+                });
+                this.saveLocal('RW_REF_PREFS_V1', map);
+            },
+
+            getTtlLabel: function(ttlMs) {
+                if (ttlMs <= 3600000) return '每小時更新';
+                if (ttlMs <= 86400000) return '每天更新';
+                if (ttlMs <= 604800000) return '每週更新';
+                return '手動更新';
+            },
+
+            renderReferencePanel: function() {
+                var panel = document.getElementById('refConfigPanel');
+                if (!panel) return;
+                var self = this;
+                panel.innerHTML = '';
+                this.referencePages.forEach(function(item) {
+                    var row = document.createElement('div');
+                    row.className = 'ref-row';
+
+                    var meta = document.createElement('div');
+                    meta.className = 'ref-row-meta';
+                    meta.innerHTML = '<strong>' + item.title + '</strong><div style="color:var(--muted-color);">' + item.desc + '</div>';
+
+                    var controls = document.createElement('div');
+                    controls.className = 'ref-row-controls';
+
+                    var toggleBtn = document.createElement('button');
+                    toggleBtn.type = 'button';
+                    toggleBtn.className = 'btn-gold';
+                    toggleBtn.textContent = item.enabled ? '已啟用' : '已停用';
+                    toggleBtn.addEventListener('click', function() {
+                        item.enabled = !item.enabled;
+                        self.saveReferencePrefs();
+                        self.renderReferencePanel();
+                        self.showToast(item.title + (item.enabled ? '已啟用' : '已停用'));
+                    });
+
+                    var select = document.createElement('select');
+                    select.setAttribute('aria-label', item.title + '更新頻率');
+                    [
+                        { val: 3600000, label: '每小時更新' },
+                        { val: 86400000, label: '每天更新' },
+                        { val: 604800000, label: '每週更新' },
+                        { val: 315360000000, label: '手動更新' }
+                    ].forEach(function(opt) {
+                        var o = document.createElement('option');
+                        o.value = String(opt.val);
+                        o.textContent = opt.label;
+                        if (item.ttlMs === opt.val) o.selected = true;
+                        select.appendChild(o);
+                    });
+                    select.addEventListener('change', function() {
+                        item.ttlMs = Number(select.value);
+                        self.saveReferencePrefs();
+                        self.showToast(item.title + '改為' + self.getTtlLabel(item.ttlMs));
+                    });
+
+                    controls.appendChild(toggleBtn);
+                    controls.appendChild(select);
+                    row.appendChild(meta);
+                    row.appendChild(controls);
+                    panel.appendChild(row);
+                });
+            },
+
+            getHtmlSnapshot: function() {
+                var html = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
+                var lines = html.split(/\r\n|\r|\n/).length;
+                var blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+                var endsWithHtmlClose = /<\/html>\s*$/i.test(html);
+                var requiredModules = ['APP_CORE', 'DateUtilModule', 'FirebaseSyncModule', 'GoogleSheetModule', 'WordlistTool'];
+                var missingModules = requiredModules.filter(function(m) { return html.indexOf(m) === -1; });
+                return { html: html, lines: lines, blob: blob, bytes: blob.size, endsWithHtmlClose: endsWithHtmlClose, missingModules: missingModules };
+            },
+
+            verifyConsistency: function(label) {
+                var snap = this.getHtmlSnapshot();
+                var check = {
+                    label: label || 'manual',
+                    version: this.version,
+                    lines: snap.lines,
+                    kb: Number((snap.bytes / 1024).toFixed(2)),
+                    blobPositive: snap.bytes > 0,
+                    endsWithHtmlClose: snap.endsWithHtmlClose,
+                    missingModules: snap.missingModules,
+                    checkedAt: new Date().toISOString()
+                };
+                this.lastExportCheck = check;
+                this.updateCodeStats();
+                var ok = check.blobPositive && check.endsWithHtmlClose && check.missingModules.length === 0;
+                this.logServerMessage('檔案檢查 (' + check.label + ')：' + check.lines + ' 行、' + check.kb + ' KB、檔尾' + (check.endsWithHtmlClose ? '完整' : '異常') + '、缺漏模組=' + (check.missingModules.join(',') || '無'), !ok);
+                return check;
+            },
+
+            updateCodeStats: function() {
+                var el = document.getElementById('codeStatsInfo');
+                if (!el) return;
+                var snap = this.getHtmlSnapshot();
+                var tailStatus = snap.endsWithHtmlClose ? '檔尾完整' : '檔尾異常';
+                var checkText = this.lastExportCheck
+                    ? (' | 最近對照：' + this.lastExportCheck.lines + ' 行 / ' + (this.lastExportCheck.endsWithHtmlClose ? '檔尾完整' : '檔尾異常'))
+                    : '';
+                el.textContent = "版號：" + this.version + " | 實際行數：" + snap.lines + " 行 | 大小：" + (snap.bytes / 1024).toFixed(2) + " KB | " + tailStatus + checkText;
+            },
+
+            showToast: function(msg, duration) {
+                duration = duration || 3000;
+                var t = document.getElementById('toast');
+                if (t) {
+                    t.textContent = msg;
+                    t.style.display = 'block';
+                    clearTimeout(t.timeoutId);
+                    t.timeoutId = setTimeout(function() { t.style.display = 'none'; }, duration);
+                }
+            },
+
+            toggleSpinner: function(show, text) {
+                var s = document.getElementById('spinner');
+                if (s) {
+                    if (typeof show === 'string') { text = show; show = true; }
+                    if (text) {
+                        var spinnerText = document.getElementById('spinner-text');
+                        if (spinnerText) spinnerText.textContent = text;
+                    }
+                    s.style.display = show ? 'flex' : 'none';
+                }
+            },
+
+            switchTab: function(tabId) {
+                document.querySelectorAll('.content-section').forEach(function(sec) {
+                    sec.classList.toggle('active', sec.id === tabId);
+                });
+                document.querySelectorAll('.tab-btn').forEach(function(btn) {
+                    btn.classList.toggle('active', btn.getAttribute('data-tab-id') === tabId);
+                });
+                if (tabId === 'settingTab') {
+                    this.verifyConsistency('open-admin');
+                }
+                window.dispatchEvent(new CustomEvent('tabChanged', { detail: { tabId: tabId } }));
+            },
+
+            setupTabs: function() {
+                var self = this;
+                document.querySelectorAll('.tab-btn').forEach(function(button) {
+                    button.addEventListener('click', function() {
+                        var tabId = button.getAttribute('data-tab-id');
+                        if (tabId) self.switchTab(tabId);
+                    });
+                });
+            },
+
+            getLocal: function(key, defaultValue) {
+                try {
+                    var value = localStorage.getItem(key);
+                    if (value === null) return defaultValue;
+                    return JSON.parse(value);
+                } catch (e) {
+                    this.handleError(e, "LocalStorage:Get:'" + key + "'");
+                    return defaultValue;
+                }
+            },
+
+            saveLocal: function(key, data) {
+                try {
+                    localStorage.setItem(key, JSON.stringify(data));
+                } catch (e) {
+                    this.handleError(e, "LocalStorage:Save:'" + key + "'");
+                }
+            },
+
+            downloadSelf: function(filename) {
+                var targetName = filename || (this.version + '.html');
+                var pre = this.getHtmlSnapshot();
+                if (!pre.blob || pre.bytes <= 0 || pre.missingModules.length > 0) {
+                    this.handleError(new Error('下載前校驗未通過'), 'downloadSelf');
+                    return;
+                }
+                var url = URL.createObjectURL(pre.blob);
+                var a = document.createElement('a');
+                a.href = url;
+                a.download = targetName;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                setTimeout(function() { URL.revokeObjectURL(url); }, 1500);
+                var post = this.verifyConsistency('post-download:' + targetName);
+                this.showToast('已下載 ' + targetName + '（' + post.lines + ' 行 / ' + (post.endsWithHtmlClose ? '檔尾完整' : '檔尾異常') + '）', 3500);
+            },
+
+            logServerMessage: function(msg, isError) {
+                var logPanel = document.getElementById('logList');
+                if (!logPanel) return;
+                var timeStr = new Date().toLocaleTimeString();
+                var p = document.createElement('p');
+                p.style.cssText = isError ? 'color:red;' : 'color:var(--success-color);';
+                p.textContent = '[' + timeStr + '] ' + msg;
+                logPanel.appendChild(p);
+                logPanel.scrollTop = logPanel.scrollHeight;
+            },
+
+            handleError: function(err, context) {
+                console.error("Error in " + context + ":", err);
+                this.logServerMessage('Error in ' + context + ': ' + (err.message || err), true);
+                this.showToast('發生錯誤: ' + (err.message || err), 5000);
+            }
+        };
+
+        /* =====================================================================
+         * 模組 2：DateUtilModule（統一轉換為標準 YYYY-MM-DD 格式）
+         * ===================================================================== */
+        var DateUtilModule = (function() {
+            function pad2(n) { return String(n).padStart(2, '0'); }
+            function formatYYYYMMDD(d) {
+                if (!(d instanceof Date) || isNaN(d.getTime())) return '';
+                return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+            }
+            function normalizeToYYYYMMDD(raw) {
+                if (!raw) return '';
+                if (raw instanceof Date) return formatYYYYMMDD(raw);
+                var s = String(raw).trim();
+                if (!s) return '';
+                var isoMatch = s.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/);
+                if (isoMatch) return isoMatch[1] + '-' + pad2(isoMatch[2]) + '-' + pad2(isoMatch[3]);
+                var noYearMatch = s.match(/^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)\s+([A-Za-z]{3,9})\s+(\d{1,2})$/i);
+                if (noYearMatch) {
+                    var parsedNoYear = new Date(noYearMatch[1] + ' ' + noYearMatch[2] + ', ' + new Date().getFullYear());
+                    if (!isNaN(parsedNoYear.getTime())) return formatYYYYMMDD(parsedNoYear);
+                }
+                var parsed = new Date(s);
+                return !isNaN(parsed.getTime()) ? formatYYYYMMDD(parsed) : '';
+            }
+            function parseRecordDate(item) {
+                if (!item) return '';
+                var raw = Array.isArray(item) ? (item[0] || '') : (typeof item === 'object' ? (item.date || item.time || item.timestamp || Object.values(item)[0] || '') : item);
+                return normalizeToYYYYMMDD(raw);
+            }
+            function today() { return formatYYYYMMDD(new Date()); }
+            return { normalizeToYYYYMMDD: normalizeToYYYYMMDD, parseRecordDate: parseRecordDate, today: today };
+        })();
+
+        /* =====================================================================
+         * 模組 3：FirebaseSyncModule（0.1秒跨裝置即時同步層 + 衝突保護）
+         * ===================================================================== */
+        var FirebaseSyncModule = (function() {
+            var DB_PATH = 'wordlist_diary_live/current';
+            var ref = null;
+            var pushTimer = null;
+            var isApplyingRemote = false;
+
+            function setIndicator(statusClass, text) {
+                var dot = document.getElementById('fbDot');
+                var label = document.getElementById('fbText');
+                if (dot) dot.className = 'sync-dot ' + statusClass;
+                if (label) label.textContent = text;
+            }
+
+            function init(onRemoteUpdate) {
+                if (!APP_CORE.db) {
+                    setIndicator('red', 'RTDB 未連線');
+                    APP_CORE.logServerMessage('Firebase Database 尚未就緒，僅使用本機與 Google Sheet 模式', true);
+                    return;
+                }
+                try {
+                    ref = APP_CORE.db.ref(DB_PATH);
+                    APP_CORE.db.ref('.info/connected').on('value', function(snap) {
+                        setIndicator(snap.val() === true ? 'firebase' : 'yellow', snap.val() === true ? 'RTDB 即時連線中' : 'RTDB 離線/重連中');
+                    });
+                    ref.on('value', function(snapshot) {
+                        var val = snapshot.val();
+                        if (!val || val.clientId === APP_CORE.clientId) return;
+                        isApplyingRemote = true;
+                        try {
+                            if (typeof onRemoteUpdate === 'function') onRemoteUpdate(val);
+                            setIndicator('firebase', '已同步遠端 (' + new Date(val.updatedAt || Date.now()).toLocaleTimeString() + ')');
+                        } finally {
+                            isApplyingRemote = false;
+                        }
+                    }, function(err) {
+                        setIndicator('red', 'RTDB 監聽失敗');
+                        APP_CORE.logServerMessage('Firebase 監聽失敗: ' + err.message, true);
+                    });
+                    APP_CORE.logServerMessage('Firebase Realtime Database 即時同步層已啟動 (path: ' + DB_PATH + ')');
+                } catch (err) {
+                    setIndicator('red', 'RTDB 初始化錯誤');
+                    APP_CORE.handleError(err, 'FirebaseSyncModule:init');
+                }
+            }
+
+            function pushLive(payload) {
+                if (!ref || isApplyingRemote) return;
+                clearTimeout(pushTimer);
+                setIndicator('yellow', 'RTDB 同步中...');
+                pushTimer = setTimeout(function() {
+                    var data = {
+                        date: DateUtilModule.normalizeToYYYYMMDD(payload.date) || DateUtilModule.today(),
+                        tag: payload.tag || '預設',
+                        content: payload.content || '',
+                        clientId: APP_CORE.clientId,
+                        updatedAt: Date.now()
+                    };
+                    ref.set(data).then(function() {
+                        setIndicator('firebase', 'RTDB 已即時同步');
+                    }).catch(function(err) {
+                        setIndicator('red', 'RTDB 寫入失敗');
+                        APP_CORE.logServerMessage('Firebase 寫入失敗: ' + err.message, true);
+                    });
+                }, 100);
+            }
+
+            return { init: init, pushLive: pushLive };
+        })();
+
+        /* =====================================================================
+         * 模組 4：GoogleSheetModule（定時 / 手動歸檔資料庫與詞庫 API）
+         * ===================================================================== */
+        var GoogleSheetModule = (function() {
+            var SHEET_ID = '1nDB6vdXWL3STX4__A4W2d9TeBm3v18fMumgK90lWnNc';
+            var GID = '118573575';
+            var BASE_EXEC = 'https://script.google.com/macros/s/AKfycbwexNPWR9JAvxECey9N0hcth7FYy6aZzU8ha2OpO0VBAO659UStk0wxTDXHD85Pqj1z/exec';
+            var WORD_API = BASE_EXEC + '?sheet=WordList&id=' + SHEET_ID + '&gid=' + GID;
+            var DAILY_API = BASE_EXEC + '?sheet=Daily&id=' + SHEET_ID;
+
+            function parseRecordContent(item) {
+                if (!item) return '';
+                if (typeof item === 'string') return item;
+                if (Array.isArray(item)) return item[1] !== undefined ? String(item[1]) : String(item[0] || '');
+                if (typeof item === 'object') {
+                    if (item.content !== undefined) return String(item.content);
+                    if (item.text !== undefined) return String(item.text);
+                    var values = Object.values(item).map(function(v) { return String(v || '').trim(); });
+                    var contentValues = values.filter(function(v) { return !/^\d{4}-\d{2}-\d{2}/.test(v); });
+                    if (contentValues.length > 0) {
+                        return contentValues.reduce(function(a, b) { return a.length >= b.length ? a : b; });
+                    }
+                    return values[1] || values[0] || '';
+                }
+                return '';
+            }
+
+            async function fetchDaily(queryParams) {
+                var res = await fetch(DAILY_API + (queryParams || ''));
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                return await res.json();
+            }
+            async function postDaily(payload) {
+                return await fetch(DAILY_API, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify(payload)
+                });
+            }
+            async function fetchWords() {
+                var res = await fetch(WORD_API);
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                return await res.json();
+            }
+            async function postWords(words) {
+                return await fetch(WORD_API, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({ words: words })
+                });
+            }
+            return { parseRecordContent: parseRecordContent, fetchDaily: fetchDaily, postDaily: postDaily, fetchWords: fetchWords, postWords: postWords };
+        })();
+
+        /* =====================================================================
+         * 模組 5：WordlistTool（主應用控制器）
+         * ===================================================================== */
+        window.WordlistTool = (function() {
+            var appWords = [
+                "阿凱", "Anna", "諾拉", "莉莉絲", "芙蕾雅", "美咲", "藤田", "小晴", "小琪", "小雅",
+                "Kai", "Sally", "Lissy", "Elara", "Let's go together(一起走吧)", "Let’s stop for now.(讓我現在停下吧)"
+            ];
+
+            var historyData = [], encyclopediaData = [], outlineData = [];
+            var tagData = ["預設", "日常", "小說", "工作", "靈感"];
+
+            var diaryInput, quickSearchInput, quickListDiv, liveCandidateBar, wordsListDiv, historyListDiv, charCountDiv, wordSearchInput, newWordInput;
+            var tabWriteBtn, tabWordsBtn, tabHistoryBtn, tabCloudBtn, tabEncyclopediaBtn, tabOutlineBtn, tabTagBtn;
+            var addWordBtn, saveHistoryBtn, reloadCloudWordsBtn, uploadCloudWordsBtn, toggleDarkModeBtn, downloadWordlistBtn, downloadAppShellBtn, verifyConsistencyBtn, archiveDailyNowBtn;
+            var encyclopediaSearchInput, newEncyclopediaEntryNameInput, newEncyclopediaEntryTypeSelect, newEncyclopediaEntryDescriptionInput, addEncyclopediaEntryBtn, encyclopediaListDiv;
+            var newOutlineEntryTitleInput, newOutlineEntrySummaryInput, addOutlineEntryBtn, outlineListDiv;
+            var dailyDateSelect, loadDailyBtn, syncDailyStatus, loadLatestGoogleSheetBtn, testSaveAndLoadBtn, articleTagSelect;
+            var newTagNameInput, addTagBtn, tagListDiv, exportJsonBtn, importJsonInput, recordedDatesList, findInput, findNextBtn, findResultsBox;
+
+            var archiveTimer = null, isArchivedToSheet = true, hasPendingArchive = false, currentMatchIndex = -1, matchPositions = [];
+            var splitRegex = /[\s\uFF0C\u3002\u3001\uFF1A\uFF1B\uFF01\uFF1F]/g;
+
+            var LS_KEYS = {
+                DRAFT: 'wordlist_m_gold_draft',
+                HISTORY: 'wordlist_m_gold_history',
+                CLOUD_CACHE: 'wordlist_m_cloud_words_cache',
+                ENCYCLOPEDIA: 'wordlist_m_encyclopedia_data',
+                OUTLINE: 'wordlist_m_outline_data',
+                TAGS: 'wordlist_m_tag_data'
+            };
+
+            function updateHeartbeat(status, text) {
+                var dot = document.getElementById('syncDot');
+                var syncText = document.getElementById('syncText');
+                if (dot) dot.className = 'sync-dot ' + status;
+                if (syncText) syncText.textContent = text;
+            }
+
+            function bindDom() {
+                diaryInput = document.getElementById('diaryInput');
+                quickSearchInput = document.getElementById('quickSearch');
+                quickListDiv = document.getElementById('quickList');
+                liveCandidateBar = document.getElementById('liveCandidateBar');
+                wordsListDiv = document.getElementById('wordsList');
+                historyListDiv = document.getElementById('historyList');
+                charCountDiv = document.getElementById('charCount');
+                wordSearchInput = document.getElementById('wordSearch');
+                newWordInput = document.getElementById('newWord');
+
+                tabWriteBtn = document.getElementById('tabWriteBtn');
+                tabWordsBtn = document.getElementById('tabWordsBtn');
+                tabHistoryBtn = document.getElementById('tabHistoryBtn');
+                tabCloudBtn = document.getElementById('tabCloudBtn');
+                tabEncyclopediaBtn = document.getElementById('tabEncyclopediaBtn');
+                tabOutlineBtn = document.getElementById('tabOutlineBtn');
+                tabTagBtn = document.getElementById('tabTagBtn');
+
+                addWordBtn = document.getElementById('addWordBtn');
+                saveHistoryBtn = document.getElementById('saveHistoryBtn');
+                reloadCloudWordsBtn = document.getElementById('reloadCloudWordsBtn');
+                uploadCloudWordsBtn = document.getElementById('uploadCloudWordsBtn');
+                archiveDailyNowBtn = document.getElementById('archiveDailyNowBtn');
+                toggleDarkModeBtn = document.getElementById('toggleDarkModeBtn');
+                downloadWordlistBtn = document.getElementById('downloadWordlistBtn');
+                downloadAppShellBtn = document.getElementById('downloadAppShellBtn');
+                verifyConsistencyBtn = document.getElementById('verifyConsistencyBtn');
+
+                encyclopediaSearchInput = document.getElementById('encyclopediaSearch');
+                newEncyclopediaEntryNameInput = document.getElementById('newEncyclopediaEntryName');
+                newEncyclopediaEntryTypeSelect = document.getElementById('newEncyclopediaEntryType');
+                newEncyclopediaEntryDescriptionInput = document.getElementById('newEncyclopediaEntryDescription');
+                addEncyclopediaEntryBtn = document.getElementById('addEncyclopediaEntryBtn');
+                encyclopediaListDiv = document.getElementById('encyclopediaList');
+
+                newOutlineEntryTitleInput = document.getElementById('newOutlineEntryTitle');
+                newOutlineEntrySummaryInput = document.getElementById('newOutlineEntrySummary');
+                addOutlineEntryBtn = document.getElementById('addOutlineEntryBtn');
+                outlineListDiv = document.getElementById('outlineList');
+
+                dailyDateSelect = document.getElementById('dailyDateSelect');
+                loadDailyBtn = document.getElementById('loadDailyBtn');
+                syncDailyStatus = document.getElementById('syncDailyStatus');
+                loadLatestGoogleSheetBtn = document.getElementById('loadLatestGoogleSheetBtn');
+                testSaveAndLoadBtn = document.getElementById('testSaveAndLoadBtn');
+                articleTagSelect = document.getElementById('articleTagSelect');
+
+                newTagNameInput = document.getElementById('newTagNameInput');
+                addTagBtn = document.getElementById('addTagBtn');
+                tagListDiv = document.getElementById('tagList');
+                exportJsonBtn = document.getElementById('exportJsonBtn');
+                importJsonInput = document.getElementById('importJsonInput');
+                recordedDatesList = document.getElementById('recordedDatesList');
+
+                var toggleSideToolsBtn = document.getElementById('toggleSideToolsBtn');
+                var closeSideDrawerBtn = document.getElementById('closeSideDrawerBtn');
+                var sideDrawer = document.getElementById('sideDrawer');
+                var sideDrawerBackdrop = document.getElementById('sideDrawerBackdrop');
+                var toggleCandidateBarBtn = document.getElementById('toggleCandidateBarBtn');
+
+                function setDrawerOpen(open) {
+                    if (!sideDrawer || !sideDrawerBackdrop) return;
+                    sideDrawer.classList.toggle('open', open);
+                    sideDrawerBackdrop.classList.toggle('open', open);
+                    sideDrawerBackdrop.setAttribute('aria-hidden', open ? 'false' : 'true');
+                }
+                if (toggleSideToolsBtn) toggleSideToolsBtn.addEventListener('click', function() { setDrawerOpen(true); });
+                if (closeSideDrawerBtn) closeSideDrawerBtn.addEventListener('click', function() { setDrawerOpen(false); });
+                if (sideDrawerBackdrop) sideDrawerBackdrop.addEventListener('click', function() { setDrawerOpen(false); });
+                if (toggleCandidateBarBtn && liveCandidateBar) {
+                    toggleCandidateBarBtn.addEventListener('click', function() { liveCandidateBar.classList.toggle('open'); });
+                }
+
+                findInput = document.getElementById('findInput');
+                findNextBtn = document.getElementById('findNextBtn');
+                findResultsBox = document.getElementById('findResultsBox');
+            }
+
+            function initWordlistTool() {
+                bindDom();
+                if (dailyDateSelect) dailyDateSelect.value = DateUtilModule.today();
+
+                loadDraft();
+                loadHistory();
+                loadEncyclopediaData();
+                loadOutlineData();
+                loadTagData();
+                loadCloudWords();
+
+                renderWords();
+                renderHistory();
+                renderEncyclopedia();
+                renderOutline();
+                renderTagList();
+                updateTagSelectOptions();
+                updateCount();
+                setupEventListeners();
+
+                FirebaseSyncModule.init(function(remoteData) {
+                    if (!diaryInput || remoteData.content === undefined) return;
+                    if (hasPendingArchive) {
+                        APP_CORE.logServerMessage('偵測到本機未歸檔草稿，已保留本機內容並跳過遠端覆蓋');
+                        return;
+                    }
+                    if (diaryInput.value !== remoteData.content) {
+                        var selStart = diaryInput.selectionStart;
+                        var selEnd = diaryInput.selectionEnd;
+                        diaryInput.value = remoteData.content;
+                        try {
+                            var maxLen = diaryInput.value.length;
+                            diaryInput.setSelectionRange(Math.min(selStart, maxLen), Math.min(selEnd, maxLen));
+                        } catch (e) {}
+                        if (remoteData.date && dailyDateSelect) dailyDateSelect.value = DateUtilModule.normalizeToYYYYMMDD(remoteData.date);
+                        if (remoteData.tag && articleTagSelect && tagData.includes(remoteData.tag)) articleTagSelect.value = remoteData.tag;
+                        updateCount();
+                        saveDraft();
+                        APP_CORE.showToast('已即時同步來自其他裝置的更新', 1800);
+                    }
+                });
+
+                archiveTimer = setInterval(function() {
+                    if (hasPendingArchive) syncDailyToCloud();
+                }, 60000);
+
+                fetchRecordedDatesList();
+                switchTab('write');
+            }
+
+            function flushLeaveSave() {
+                saveDraft();
+                if (hasPendingArchive && diaryInput && navigator.sendBeacon) {
+                    try {
+                        var dt = DateUtilModule.normalizeToYYYYMMDD(dailyDateSelect ? dailyDateSelect.value : '') || DateUtilModule.today();
+                        var tag = articleTagSelect ? articleTagSelect.value : '預設';
+                        var payload = JSON.stringify({ date: dt, tag: tag, content: diaryInput.value });
+                        var baseExec = 'https://script.google.com/macros/s/AKfycbwexNPWR9JAvxECey9N0hcth7FYy6aZzU8ha2OpO0VBAO659UStk0wxTDXHD85Pqj1z/exec?sheet=Daily&id=1nDB6vdXWL3STX4__A4W2d9TeBm3v18fMumgK90lWnNc';
+                        navigator.sendBeacon(baseExec, new Blob([payload], { type: 'text/plain;charset=utf-8' }));
+                    } catch (e) {}
+                }
+            }
+
+            function setupEventListeners() {
+                if (diaryInput) {
+                    diaryInput.addEventListener('input', function() {
+                        updateCount();
+                        saveDraft();
+                        updateLiveCandidates();
+                        FirebaseSyncModule.pushLive({
+                            date: dailyDateSelect ? dailyDateSelect.value : DateUtilModule.today(),
+                            tag: articleTagSelect ? articleTagSelect.value : '預設',
+                            content: diaryInput.value
+                        });
+                        isArchivedToSheet = false;
+                        hasPendingArchive = true;
+                        if (syncDailyStatus) syncDailyStatus.textContent = '待歸檔(Sheet)';
+                    });
+                }
+
+                if (quickSearchInput) quickSearchInput.addEventListener('input', function(e) { renderQuickList(e.target.value); });
+                if (wordSearchInput) wordSearchInput.addEventListener('input', function() { renderWords(); });
+
+                var cloudStatus = document.getElementById('cloudStatus');
+                if (cloudStatus) cloudStatus.addEventListener('click', reloadCloudWords);
+
+                window.addEventListener('beforeunload', function(e) {
+                    flushLeaveSave();
+                    if (!isArchivedToSheet) {
+                        e.preventDefault();
+                        e.returnValue = '您還有內容尚未歸檔至 Google Sheet，確定要離開嗎？';
+                    }
+                });
+                window.addEventListener('pagehide', flushLeaveSave);
+                document.addEventListener('visibilitychange', function() {
+                    if (document.visibilityState === 'hidden') flushLeaveSave();
+                });
+
+                if (tabWriteBtn) tabWriteBtn.addEventListener('click', function() { switchTab('write'); });
+                if (tabWordsBtn) tabWordsBtn.addEventListener('click', function() { switchTab('words'); });
+                if (tabHistoryBtn) tabHistoryBtn.addEventListener('click', function() { switchTab('history'); });
+                if (tabCloudBtn) tabCloudBtn.addEventListener('click', function() { switchTab('cloud'); });
+                if (tabEncyclopediaBtn) tabEncyclopediaBtn.addEventListener('click', function() { switchTab('encyclopedia'); });
+                if (tabOutlineBtn) tabOutlineBtn.addEventListener('click', function() { switchTab('outline'); });
+                if (tabTagBtn) tabTagBtn.addEventListener('click', function() { switchTab('tag'); });
+
+                if (addWordBtn) addWordBtn.addEventListener('click', addWord);
+                if (saveHistoryBtn) saveHistoryBtn.addEventListener('click', saveHistory);
+                if (reloadCloudWordsBtn) reloadCloudWordsBtn.addEventListener('click', reloadCloudWords);
+                if (uploadCloudWordsBtn) uploadCloudWordsBtn.addEventListener('click', uploadCloudWords);
+                if (archiveDailyNowBtn) archiveDailyNowBtn.addEventListener('click', syncDailyToCloud);
+                if (toggleDarkModeBtn) toggleDarkModeBtn.addEventListener('click', toggleDarkMode);
+
+                var ssotFile = APP_CORE.version + '.html';
+                if (downloadWordlistBtn) downloadWordlistBtn.addEventListener('click', function() { APP_CORE.downloadSelf(ssotFile); });
+                if (downloadAppShellBtn) downloadAppShellBtn.addEventListener('click', function() { APP_CORE.downloadSelf(ssotFile); });
+                if (verifyConsistencyBtn) verifyConsistencyBtn.addEventListener('click', function() {
+                    var c = APP_CORE.verifyConsistency('admin-btn');
+                    APP_CORE.showToast('檢查完成：' + c.lines + ' 行 / ' + (c.endsWithHtmlClose ? '檔尾完整' : '檔尾異常'));
+                });
+
+                if (addEncyclopediaEntryBtn) addEncyclopediaEntryBtn.addEventListener('click', addEncyclopediaEntry);
+                if (encyclopediaSearchInput) encyclopediaSearchInput.addEventListener('input', renderEncyclopedia);
+                if (addOutlineEntryBtn) addOutlineEntryBtn.addEventListener('click', addOutlineEntry);
+                if (loadDailyBtn) loadDailyBtn.addEventListener('click', loadDailyFromCloud);
+                if (loadLatestGoogleSheetBtn) loadLatestGoogleSheetBtn.addEventListener('click', function() {
+                    loadLatestGoogleSheetRecord();
+                    fetchRecordedDatesList();
+                });
+                if (testSaveAndLoadBtn) testSaveAndLoadBtn.addEventListener('click', testSaveAndLoadToCloud);
+                if (addTagBtn) addTagBtn.addEventListener('click', addTagEntry);
+                if (exportJsonBtn) exportJsonBtn.addEventListener('click', exportAllDataJson);
+                if (importJsonInput) importJsonInput.addEventListener('change', importAllDataJson);
+                if (findInput) findInput.addEventListener('input', function(e) { handleFindKeyword(e.target.value); });
+                if (findNextBtn) findNextBtn.addEventListener('click', findNextKeyword);
+            }
+
+            function switchTab(tab) {
+                document.querySelectorAll('.wordlist-tab').forEach(function(el) { el.classList.remove('active'); });
+                document.querySelectorAll('.wordlist-tab-btn').forEach(function(el) { el.classList.remove('active'); });
+                var tabEl = document.getElementById('tab' + capitalize(tab));
+                var btnEl = document.getElementById('tab' + capitalize(tab) + 'Btn');
+                if (tabEl) tabEl.classList.add('active');
+                if (btnEl) btnEl.classList.add('active');
+            }
+            function capitalize(str) { return str.charAt(0).toUpperCase() + str.slice(1); }
+            function saveDraft() { if (diaryInput) APP_CORE.saveLocal(LS_KEYS.DRAFT, diaryInput.value); }
+            function loadDraft() {
+                var saved = APP_CORE.getLocal(LS_KEYS.DRAFT);
+                if (saved && diaryInput) diaryInput.value = saved;
+            }
+
+            function handleFindKeyword(keyword) {
+                if (!findResultsBox || !diaryInput) return;
+                matchPositions = [];
+                currentMatchIndex = -1;
+                if (!keyword.trim()) {
+                    findResultsBox.style.display = 'none';
+                    findResultsBox.innerHTML = '';
+                    return;
+                }
+                var text = diaryInput.value, lowerKw = keyword.toLowerCase();
+                var pos = text.toLowerCase().indexOf(lowerKw);
+                while (pos !== -1) { matchPositions.push(pos); pos = text.toLowerCase().indexOf(lowerKw, pos + 1); }
+                if (matchPositions.length > 0) {
+                    findResultsBox.style.display = 'block';
+                    findResultsBox.innerHTML = '<strong>找到 ' + matchPositions.length + ' 處相符</strong> (點擊下方片段跳轉)：<br>';
+                    matchPositions.forEach(function(p, idx) {
+                        var snippet = text.substring(Math.max(0, p - 10), Math.min(text.length, p + keyword.length + 10));
+                        var span = document.createElement('span');
+                        span.style.cssText = 'display:inline-block; background:var(--gold-light); padding:4px 8px; margin:2px; border-radius:4px; cursor:pointer;';
+                        span.textContent = '[' + (idx + 1) + '] ...' + snippet + '...';
+                        span.addEventListener('click', function() {
+                            diaryInput.focus();
+                            diaryInput.setSelectionRange(p, p + keyword.length);
+                            currentMatchIndex = idx;
+                        });
+                        findResultsBox.appendChild(span);
+                    });
+                    findNextKeyword();
+                } else {
+                    findResultsBox.style.display = 'block';
+                    findResultsBox.innerHTML = '<span style="color:indianred;">找不到相符字詞</span>';
+                }
+            }
+
+            function findNextKeyword() {
+                if (matchPositions.length === 0 || !diaryInput || !findInput) return;
+                currentMatchIndex = (currentMatchIndex + 1) % matchPositions.length;
+                var p = matchPositions[currentMatchIndex];
+                diaryInput.focus();
+                diaryInput.setSelectionRange(p, p + findInput.value.length);
+                APP_CORE.showToast('跳至第 ' + (currentMatchIndex + 1) + '/' + matchPositions.length + ' 處');
+            }
+
+            async function fetchRecordedDatesList() {
+                if (!recordedDatesList) return;
+                try {
+                    var data = await GoogleSheetModule.fetchDaily('');
+                    var dates = Array.isArray(data)
+                        ? data.map(function(item) { return DateUtilModule.parseRecordDate(item); }).filter(Boolean)
+                        : (data ? [DateUtilModule.parseRecordDate(data)].filter(Boolean) : []);
+                    var uniqueDates = Array.from(new Set(dates)).filter(function(d) { return /^\d{4}-\d{2}-\d{2}$/.test(d); }).sort().reverse();
+                    if (uniqueDates.length > 0) {
+                        recordedDatesList.innerHTML = '';
+                        uniqueDates.forEach(function(dt) {
+                            var btn = document.createElement('button');
+                            btn.className = 'wordlist-word-btn';
+                            btn.textContent = dt;
+                            btn.addEventListener('click', function() {
+                                if (dailyDateSelect) dailyDateSelect.value = dt;
+                                loadDailyFromCloud();
+                            });
+                            recordedDatesList.appendChild(btn);
+                        });
+                    } else {
+                        recordedDatesList.innerHTML = '<span style="color:var(--muted-color);">尚無記錄日期</span>';
+                    }
+                } catch (e) {
+                    recordedDatesList.innerHTML = '<span style="color:indianred;">日期清單載入失敗</span>';
+                }
+            }
+
+            async function loadLatestGoogleSheetRecord() {
+                APP_CORE.toggleSpinner(true, '正在即時抓取 Google Sheet 最新一筆...');
+                try {
+                    var data = await GoogleSheetModule.fetchDaily('');
+                    var latestContent = '', latestDate = '', latestTag = '';
+                    if (Array.isArray(data) && data.length > 0) {
+                        for (var i = data.length - 1; i >= 0; i--) {
+                            var content = GoogleSheetModule.parseRecordContent(data[i]);
+                            if (content && content.length > 3 && !/^\d{4}-\d{2}-\d{2}T/.test(content)) {
+                                latestContent = content;
+                                latestDate = DateUtilModule.parseRecordDate(data[i]);
+                                latestTag = data[i].tag || '預設';
+                                break;
+                            }
+                        }
+                    } else if (data && typeof data === 'object') {
+                        latestContent = GoogleSheetModule.parseRecordContent(data);
+                        latestDate = DateUtilModule.parseRecordDate(data);
+                        latestTag = data.tag || '預設';
+                    }
+                    if (latestContent) {
+                        diaryInput.value = latestContent;
+                        if (latestDate && dailyDateSelect) dailyDateSelect.value = latestDate;
+                        if (latestTag && articleTagSelect && tagData.includes(latestTag)) articleTagSelect.value = latestTag;
+                        updateCount();
+                        saveDraft();
+                        isArchivedToSheet = true;
+                        hasPendingArchive = false;
+                        if (syncDailyStatus) syncDailyStatus.textContent = 'Daily 已歸檔';
+                        APP_CORE.logServerMessage('成功載入 Google Sheet 最新一筆文章內容');
+                        APP_CORE.showToast('已成功載入最新一筆文章！');
+                    } else {
+                        APP_CORE.showToast('雲端無可用文章內容');
+                    }
+                } catch (e) {
+                    APP_CORE.logServerMessage('抓取 Google Sheet 記錄失敗: ' + e.message, true);
+                    APP_CORE.showToast('抓取記錄失敗');
+                } finally {
+                    APP_CORE.toggleSpinner(false);
+                }
+            }
+
+            async function syncDailyToCloud() {
+                if (!diaryInput) return;
+                var dt = DateUtilModule.normalizeToYYYYMMDD(dailyDateSelect ? dailyDateSelect.value : '') || DateUtilModule.today();
+                var tag = articleTagSelect ? articleTagSelect.value : '預設';
+                try {
+                    if (syncDailyStatus) syncDailyStatus.textContent = '歸檔中...';
+                    var res = await GoogleSheetModule.postDaily({ date: dt, tag: tag, content: diaryInput.value });
+                    isArchivedToSheet = true;
+                    hasPendingArchive = false;
+                    if (res && res.ok) {
+                        if (syncDailyStatus) syncDailyStatus.textContent = 'Daily 已歸檔';
+                        fetchRecordedDatesList();
+                    } else if (syncDailyStatus) {
+                        syncDailyStatus.textContent = 'Daily 已背景歸檔';
+                    }
+                    APP_CORE.logServerMessage('Daily 歸檔請求已送出 (日期: ' + dt + ')');
+                } catch (err) {
+                    if (syncDailyStatus) syncDailyStatus.textContent = 'Daily 本機暫存';
+                    APP_CORE.logServerMessage('Daily 歸檔異常: ' + err.message, true);
+                }
+            }
+
+            async function testSaveAndLoadToCloud() {
+                if (!diaryInput || !diaryInput.value.trim()) { APP_CORE.showToast('目前文章內容為空'); return; }
+                APP_CORE.toggleSpinner(true, '正在儲存至 Google Sheet 雲端...');
+                try {
+                    await syncDailyToCloud();
+                    setTimeout(async function() {
+                        await loadLatestGoogleSheetRecord();
+                        fetchRecordedDatesList();
+                    }, 1000);
+                } catch (err) {
+                    APP_CORE.toggleSpinner(false);
+                    APP_CORE.handleError(err, 'testSaveAndLoadToCloud');
+                }
+            }
+
+            async function loadDailyFromCloud() {
+                var dt = DateUtilModule.normalizeToYYYYMMDD(dailyDateSelect ? dailyDateSelect.value : '') || DateUtilModule.today();
+                APP_CORE.toggleSpinner(true, '正在回叫 ' + dt + ' 記錄...');
+                try {
+                    var data = await GoogleSheetModule.fetchDaily('&date=' + encodeURIComponent(dt));
+                    var targetContent = '';
+                    if (Array.isArray(data)) {
+                        var matches = data.filter(function(item) { return DateUtilModule.parseRecordDate(item) === dt; });
+                        if (matches.length > 0) targetContent = GoogleSheetModule.parseRecordContent(matches[matches.length - 1]);
+                    } else if (data && typeof data === 'object') {
+                        targetContent = GoogleSheetModule.parseRecordContent(data);
+                    }
+                    if (targetContent) {
+                        diaryInput.value = targetContent;
+                        updateCount();
+                        saveDraft();
+                        isArchivedToSheet = true;
+                        hasPendingArchive = false;
+                        APP_CORE.showToast('已成功回叫 ' + dt + ' 記錄！');
+                    } else {
+                        APP_CORE.showToast('找不到 ' + dt + ' 的雲端記錄');
+                    }
+                } catch (e) {
+                    APP_CORE.handleError(e, 'loadDailyFromCloud');
+                } finally {
+                    APP_CORE.toggleSpinner(false);
+                }
+            }
+
+            async function fetchLatestByTag(tagName) {
+                APP_CORE.toggleSpinner(true, '正在取得 Tag [' + tagName + '] 最新文章...');
+                try {
+                    var data = await GoogleSheetModule.fetchDaily('&tag=' + encodeURIComponent(tagName));
+                    var targetContent = Array.isArray(data) && data.length > 0
+                        ? GoogleSheetModule.parseRecordContent(data.filter(function(item) { return item.tag === tagName; }).slice(-1)[0] || data[data.length - 1])
+                        : GoogleSheetModule.parseRecordContent(data);
+                    if (targetContent) {
+                        diaryInput.value = targetContent;
+                        if (articleTagSelect) articleTagSelect.value = tagName;
+                        updateCount();
+                        saveDraft();
+                        switchTab('write');
+                        APP_CORE.showToast('已成功取得 Tag [' + tagName + '] 文章！');
+                    } else {
+                        await loadLatestGoogleSheetRecord();
+                    }
+                } catch (e) {
+                    await loadLatestGoogleSheetRecord();
+                } finally {
+                    APP_CORE.toggleSpinner(false);
+                }
+            }
+
+            function loadTagData() { var saved = APP_CORE.getLocal(LS_KEYS.TAGS); if (Array.isArray(saved) && saved.length > 0) tagData = saved; }
+            function saveTagData() { APP_CORE.saveLocal(LS_KEYS.TAGS, tagData); updateTagSelectOptions(); }
+            function updateTagSelectOptions() {
+                if (!articleTagSelect) return;
+                var currentVal = articleTagSelect.value;
+                articleTagSelect.innerHTML = '';
+                tagData.forEach(function(tag) {
+                    var opt = document.createElement('option');
+                    opt.value = tag;
+                    opt.textContent = tag;
+                    articleTagSelect.appendChild(opt);
+                });
+                if (tagData.includes(currentVal)) articleTagSelect.value = currentVal;
+            }
+            function addTagEntry() {
+                if (!newTagNameInput) return;
+                var tagName = newTagNameInput.value.trim();
+                if (!tagName || tagData.includes(tagName)) { APP_CORE.showToast('Tag 名稱無效或已存在'); return; }
+                tagData.push(tagName);
+                saveTagData();
+                renderTagList();
+                newTagNameInput.value = '';
+            }
+            function renderTagList() {
+                if (!tagListDiv) return;
+                tagListDiv.innerHTML = '';
+                tagData.forEach(function(tagName) {
+                    var div = document.createElement('div');
+                    div.className = 'wordlist-tag-card';
+                    div.innerHTML = '<div style="flex:1; font-weight:bold;">' + tagName + '</div><div style="display:flex; gap:4px;"><button class="btn-gold" data-tag-action="fetch" data-tag-name="' + tagName + '">取得最新文章</button><button class="btn-gold" data-tag-action="delete" data-tag-name="' + tagName + '" style="background:indianred; color:#ffffff;">刪除</button></div>';
+                    tagListDiv.appendChild(div);
+                });
+                tagListDiv.querySelectorAll('[data-tag-action="fetch"]').forEach(function(btn) { btn.addEventListener('click', function(e) { fetchLatestByTag(e.currentTarget.dataset.tagName); }); });
+                tagListDiv.querySelectorAll('[data-tag-action="delete"]').forEach(function(btn) {
+                    btn.addEventListener('click', function(e) {
+                        var tagName = e.currentTarget.dataset.tagName;
+                        if (tagData.length <= 1) return;
+                        tagData = tagData.filter(function(t) { return t !== tagName; });
+                        saveTagData();
+                        renderTagList();
+                    });
+                });
+            }
+
+            function loadHistory() { var saved = APP_CORE.getLocal(LS_KEYS.HISTORY); if (Array.isArray(saved)) historyData = saved; }
+            function saveHistory() {
+                if (!diaryInput || !diaryInput.value.trim()) return;
+                historyData.unshift({ time: new Date().toLocaleString(), content: diaryInput.value });
+                APP_CORE.saveLocal(LS_KEYS.HISTORY, historyData);
+                renderHistory();
+                APP_CORE.showToast('已保存歷史記錄');
+            }
+            function renderHistory() {
+                if (!historyListDiv) return;
+                historyListDiv.innerHTML = '';
+                historyData.forEach(function(item) {
+                    var div = document.createElement('div');
+                    div.className = 'wordlist-history-card';
+                    div.innerHTML = '<div style="color:var(--muted-color); margin-bottom:var(--space-xs);">' + item.time + '</div><div class="wordlist-content"></div>';
+                    div.querySelector('.wordlist-content').textContent = item.content;
+                    historyListDiv.appendChild(div);
+                });
+            }
+
+            async function loadCloudWords() {
+                updateHeartbeat('yellow', '同步詞庫中...');
+                try {
+                    var data = await GoogleSheetModule.fetchWords();
+                    var fetchedWords = Array.isArray(data) ? data : (data && Array.isArray(data.data) ? data.data.map(function(item) { return typeof item === 'string' ? item : (item.word || ''); }) : []);
+                    var localWords = APP_CORE.getLocal(LS_KEYS.CLOUD_CACHE, appWords);
+                    appWords = Array.from(new Set(fetchedWords.concat(localWords))).filter(Boolean).map(function(v) { return String(v).trim(); });
+                    APP_CORE.saveLocal(LS_KEYS.CLOUD_CACHE, appWords);
+                    updateHeartbeat('green', '詞庫同步 ' + appWords.length + ' 筆');
+                } catch (err) {
+                    var cache = APP_CORE.getLocal(LS_KEYS.CLOUD_CACHE);
+                    if (cache) { appWords = cache; updateHeartbeat('yellow', '離線快取詞庫'); } else { updateHeartbeat('red', '詞庫載入失敗'); }
+                }
+                renderWords();
+                renderQuickList(quickSearchInput ? quickSearchInput.value : '');
+                updateLiveCandidates();
+            }
+
+            async function reloadCloudWords() { await loadCloudWords(); APP_CORE.showToast('詞庫同步完成'); }
+            async function uploadCloudWords() {
+                APP_CORE.toggleSpinner(true, '正在上傳詞庫到 Google Sheets...');
+                updateHeartbeat('yellow', '上傳中...');
+                try {
+                    await GoogleSheetModule.postWords(appWords);
+                    updateHeartbeat('green', '同步已上傳');
+                    APP_CORE.showToast('詞庫已上傳至 Google Sheets！');
+                } catch (err) {
+                    updateHeartbeat('red', '上傳失敗');
+                    APP_CORE.handleError(err, 'uploadCloudWords');
+                } finally {
+                    APP_CORE.toggleSpinner(false);
+                }
+            }
+
+            function exportAllDataJson() {
+                var exportData = {
+                    version: APP_CORE.version,
+                    timestamp: new Date().toISOString(),
+                    draft: APP_CORE.getLocal(LS_KEYS.DRAFT, ''),
+                    history: APP_CORE.getLocal(LS_KEYS.HISTORY, []),
+                    cloudCacheWords: APP_CORE.getLocal(LS_KEYS.CLOUD_CACHE, []),
+                    encyclopedia: APP_CORE.getLocal(LS_KEYS.ENCYCLOPEDIA, []),
+                    outline: APP_CORE.getLocal(LS_KEYS.OUTLINE, []),
+                    tags: APP_CORE.getLocal(LS_KEYS.TAGS, [])
+                };
+                var blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json;charset=utf-8' });
+                var url = URL.createObjectURL(blob);
+                var a = document.createElement('a');
+                a.href = url;
+                a.download = APP_CORE.version + '_Backup_' + DateUtilModule.today() + '.json';
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                setTimeout(function() { URL.revokeObjectURL(url); }, 1500);
+                APP_CORE.showToast('已成功匯出備份 JSON 檔案！');
+            }
+
+            function importAllDataJson(e) {
+                var file = e.target.files[0];
+                if (!file) return;
+                var reader = new FileReader();
+                reader.onload = function(event) {
+                    try {
+                        var imported = JSON.parse(event.target.result);
+                        if (imported.draft !== undefined) APP_CORE.saveLocal(LS_KEYS.DRAFT, imported.draft);
+                        if (imported.history) APP_CORE.saveLocal(LS_KEYS.HISTORY, imported.history);
+                        if (imported.cloudCacheWords) APP_CORE.saveLocal(LS_KEYS.CLOUD_CACHE, imported.cloudCacheWords);
+                        if (imported.encyclopedia) APP_CORE.saveLocal(LS_KEYS.ENCYCLOPEDIA, imported.encyclopedia);
+                        if (imported.outline) APP_CORE.saveLocal(LS_KEYS.OUTLINE, imported.outline);
+                        if (imported.tags) APP_CORE.saveLocal(LS_KEYS.TAGS, imported.tags);
+                        APP_CORE.showToast('備份還原成功！正在重新載入...');
+                        setTimeout(function() { location.reload(); }, 1200);
+                    } catch (err) {
+                        APP_CORE.showToast('JSON 格式錯誤，還原失敗');
+                    }
+                };
+                reader.readAsText(file);
+            }
+
+            function renderWords() {
+                if (!wordsListDiv) return;
+                var search = wordSearchInput ? wordSearchInput.value.trim().toLowerCase() : '';
+                wordsListDiv.innerHTML = '';
+                appWords.filter(function(word) { return String(word).toLowerCase().includes(search); }).forEach(function(word) {
+                    var div = document.createElement('div');
+                    div.className = 'wordlist-word-card';
+                    var textDiv = document.createElement('div');
+                    textDiv.className = 'wordlist-word-text';
+                    textDiv.textContent = word;
+                    var btn = document.createElement('button');
+                    btn.className = 'btn-gold';
+                    btn.textContent = '插入';
+                    btn.addEventListener('click', function() { insertWord(word); });
+                    div.appendChild(textDiv);
+                    div.appendChild(btn);
+                    wordsListDiv.appendChild(div);
+                });
+            }
+
+            function addWord() {
+                if (!newWordInput) return;
+                var value = newWordInput.value.trim();
+                if (!value) return;
+                if (!appWords.includes(value)) appWords.unshift(value);
+                APP_CORE.saveLocal(LS_KEYS.CLOUD_CACHE, appWords);
+                renderWords();
+                renderQuickList(quickSearchInput ? quickSearchInput.value : '');
+                updateLiveCandidates();
+                newWordInput.value = '';
+            }
+
+            function loadEncyclopediaData() { encyclopediaData = APP_CORE.getLocal(LS_KEYS.ENCYCLOPEDIA, []); }
+            function saveEncyclopediaData() { APP_CORE.saveLocal(LS_KEYS.ENCYCLOPEDIA, encyclopediaData); }
+            function addEncyclopediaEntry() {
+                if (!newEncyclopediaEntryNameInput || !newEncyclopediaEntryTypeSelect || !newEncyclopediaEntryDescriptionInput) return;
+                var name = newEncyclopediaEntryNameInput.value.trim();
+                if (!name) return;
+                encyclopediaData.unshift({ id: Date.now(), name: name, type: newEncyclopediaEntryTypeSelect.value, description: newEncyclopediaEntryDescriptionInput.value.trim() });
+                saveEncyclopediaData();
+                renderEncyclopedia();
+                newEncyclopediaEntryNameInput.value = '';
+                newEncyclopediaEntryDescriptionInput.value = '';
+            }
+            function renderEncyclopedia() {
+                if (!encyclopediaListDiv) return;
+                var search = encyclopediaSearchInput ? encyclopediaSearchInput.value.trim().toLowerCase() : '';
+                encyclopediaListDiv.innerHTML = '';
+                encyclopediaData.filter(function(e) { return e.name.toLowerCase().includes(search) || e.description.toLowerCase().includes(search); }).forEach(function(entry) {
+                    var div = document.createElement('div');
+                    div.className = 'wordlist-encyclopedia-card';
+                    div.innerHTML = '<div style="flex:1; word-break:break-all; padding-right:10px;"><strong>' + entry.name + '</strong> <span style="color:var(--muted-color);">(' + entry.type + ')</span><br><span>' + entry.description + '</span></div>';
+                    var delBtn = document.createElement('button');
+                    delBtn.className = 'btn-gold';
+                    delBtn.style.cssText = 'background:indianred; color:#ffffff;';
+                    delBtn.textContent = '刪除';
+                    delBtn.addEventListener('click', function() {
+                        encyclopediaData = encyclopediaData.filter(function(x) { return x.id !== entry.id; });
+                        saveEncyclopediaData();
+                        renderEncyclopedia();
+                    });
+                    div.appendChild(delBtn);
+                    encyclopediaListDiv.appendChild(div);
+                });
+            }
+
+            function loadOutlineData() { outlineData = APP_CORE.getLocal(LS_KEYS.OUTLINE, []); }
+            function saveOutlineData() { APP_CORE.saveLocal(LS_KEYS.OUTLINE, outlineData); }
+            function addOutlineEntry() {
+                if (!newOutlineEntryTitleInput || !newOutlineEntrySummaryInput) return;
+                var title = newOutlineEntryTitleInput.value.trim();
+                if (!title) return;
+                outlineData.push({ id: Date.now(), title: title, summary: newOutlineEntrySummaryInput.value.trim(), content: '', status: 'draft' });
+                saveOutlineData();
+                renderOutline();
+                newOutlineEntryTitleInput.value = '';
+                newOutlineEntrySummaryInput.value = '';
+            }
+            function renderOutline() {
+                if (!outlineListDiv) return;
+                outlineListDiv.innerHTML = '';
+                outlineData.forEach(function(entry) {
+                    var div = document.createElement('div');
+                    div.className = 'wordlist-outline-card';
+                    div.innerHTML = '<div style="flex:1; word-break:break-all; padding-right:10px;"><strong>' + entry.title + '</strong> <span style="color:var(--muted-color);">(' + entry.status + ')</span><br><span>' + (entry.summary || '無摘要') + '</span></div>';
+                    var btnWrap = document.createElement('div');
+                    btnWrap.style.cssText = 'display:flex; gap:4px;';
+                    var loadBtn = document.createElement('button');
+                    loadBtn.className = 'btn-gold';
+                    loadBtn.textContent = '寫作';
+                    loadBtn.addEventListener('click', function() { if (diaryInput) diaryInput.value = entry.content; switchTab('write'); });
+                    var delBtn = document.createElement('button');
+                    delBtn.className = 'btn-gold';
+                    delBtn.style.cssText = 'background:indianred; color:#ffffff;';
+                    delBtn.textContent = '刪除';
+                    delBtn.addEventListener('click', function() { outlineData = outlineData.filter(function(x) { return x.id !== entry.id; }); saveOutlineData(); renderOutline(); });
+                    btnWrap.appendChild(loadBtn);
+                    btnWrap.appendChild(delBtn);
+                    div.appendChild(btnWrap);
+                    outlineListDiv.appendChild(div);
+                });
+            }
+
+            function smartSearch(keyword) {
+                var search = keyword.trim().toLowerCase();
+                if (!search) return [];
+                var fragments = [];
+                for (var i = 1; i <= Math.min(search.length, 6); i++) fragments.push(search.slice(-i));
+                return appWords.map(function(word) {
+                    var score = 0, lower = String(word).toLowerCase();
+                    fragments.forEach(function(f) { if (lower.startsWith(f)) score += 120; if (lower.includes(f)) score += 60; });
+                    return { word: word, score: score };
+                }).filter(function(item) { return item.score > 0; }).sort(function(a, b) { return b.score - a.score; }).map(function(item) { return item.word; }).slice(0, 20);
+            }
+
+            function renderQuickList(keyword) {
+                if (!quickListDiv) return;
+                quickListDiv.innerHTML = '';
+                smartSearch(keyword).forEach(function(word) {
+                    var btn = document.createElement('button');
+                    btn.className = 'wordlist-word-btn';
+                    btn.textContent = word;
+                    btn.addEventListener('click', function() { insertWord(word); });
+                    quickListDiv.appendChild(btn);
+                });
+            }
+
+            function getCurrentKeyword() {
+                if (!diaryInput) return '';
+                var parts = diaryInput.value.substring(0, diaryInput.selectionStart).split(splitRegex);
+                return parts[parts.length - 1] || '';
+            }
+
+            function updateLiveCandidates() {
+                if (!liveCandidateBar) return;
+                liveCandidateBar.innerHTML = '';
+                var keyword = getCurrentKeyword();
+                if (!keyword) return;
+                smartSearch(keyword).forEach(function(word) {
+                    var btn = document.createElement('button');
+                    btn.className = 'wordlist-word-btn';
+                    btn.textContent = word;
+                    btn.addEventListener('click', function() { insertSmartWord(word); });
+                    liveCandidateBar.appendChild(btn);
+                });
+            }
+
+            function insertWord(word) {
+                if (!diaryInput) return;
+                var cursor = diaryInput.selectionStart, text = diaryInput.value;
+                diaryInput.value = text.substring(0, cursor) + word + text.substring(cursor);
+                diaryInput.focus();
+                diaryInput.setSelectionRange(cursor + word.length, cursor + word.length);
+                updateCount();
+                saveDraft();
+            }
+
+            function insertSmartWord(word) {
+                if (!diaryInput) return;
+                var cursor = diaryInput.selectionStart, text = diaryInput.value;
+                var left = text.substring(0, cursor), parts = left.split(splitRegex);
+                var lastWord = parts[parts.length - 1] || '';
+                var replaceLeft = left.substring(0, left.length - lastWord.length);
+                diaryInput.value = replaceLeft + word + text.substring(cursor);
+                diaryInput.focus();
+                diaryInput.setSelectionRange(replaceLeft.length + word.length, replaceLeft.length + word.length);
+                updateCount();
+                saveDraft();
+                updateLiveCandidates();
+            }
+
+            function updateCount() {
+                if (!diaryInput) return;
+                var len = diaryInput.value.length;
+                if (charCountDiv) charCountDiv.innerHTML = '<span>字數：' + len + '</span> <span id="readTimeCount" style="color:var(--muted-color); margin-left:8px;">預估閱讀：' + Math.ceil(len / 350) + ' 分鐘</span>';
+                var percent = Math.min(Math.round((len / 2000) * 100), 100);
+                var bar = document.getElementById('goalProgressBar'), text = document.getElementById('goalPercentText');
+                if (bar) bar.style.width = percent + '%';
+                if (text) text.textContent = percent + '%';
+            }
+
+            function toggleDarkMode() { document.documentElement.classList.toggle('dark'); APP_CORE.showToast('已切換顯示模式'); }
+
+            return {
+                init: initWordlistTool, switchTab: switchTab, addWord: addWord, saveHistory: saveHistory,
+                reloadCloudWords: reloadCloudWords, uploadCloudWords: uploadCloudWords, syncDailyToCloud: syncDailyToCloud,
+                insertWord: insertWord, insertSmartWord: insertSmartWord, toggleDarkMode: toggleDarkMode,
+                loadDailyFromCloud: loadDailyFromCloud, loadLatestGoogleSheetRecord: loadLatestGoogleSheetRecord,
+                testSaveAndLoadToCloud: testSaveAndLoadToCloud, fetchRecordedDatesList: fetchRecordedDatesList,
+                addTagEntry: addTagEntry, exportAllDataJson: exportAllDataJson, importAllDataJson: importAllDataJson,
+                handleFindKeyword: handleFindKeyword, findNextKeyword: findNextKeyword
+            };
+        })();
+
+        window.addEventListener('coreReady', function() { WordlistTool.init(); });
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', function() { APP_CORE.init(); });
+        } else {
+            APP_CORE.init();
+        }
+    </script>
+</body>
+</html>
